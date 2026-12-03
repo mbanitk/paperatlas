@@ -104,6 +104,15 @@ paperatlas r2e schedule --daily --hour 0 --install   # launchd; --remove to unin
 paperatlas r2e daily --project inference-lab         # the same run, now
 ```
 
+To crawl more often and test more, run it every N hours and pass `r2e daily` options through, e.g. hourly with
+15 papers per topic, claims of unknown likelihood included, and 4 experiments at a time:
+
+```bash
+paperatlas r2e schedule --daily --every-hours 1 --per-topic 15 --min-likelihood unknown --parallel 4 --install
+```
+
+launchd never starts a run while the previous one is still going.
+
 It starts the services if no worker is alive, scans (topics → discover, including the project's engineering sources
 → distill → match; papers already in the database are not fetched or distilled again), explains new testable claim cards, and starts a background batch
 for claims not yet tested on the current engine unless a batch is already running (only one runs per project; a

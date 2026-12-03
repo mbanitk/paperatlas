@@ -107,6 +107,24 @@ def test_daily_schedule_runs_every_day_and_lets_its_children_live(tmp_path):
     assert tokens[tokens.index("r2e") + 1] == "daily" and tokens[-1] == "demo lab"
 
 
+def test_hourly_schedule_uses_an_interval_and_passes_daily_options(tmp_path):
+    from paperatlas.r2e.schedule import plist_for
+
+    plist = plist_for(
+        "demo", 1, 0, tmp_path, daily=True, every_hours=1, daily_args=["--parallel", "4", "--min-likelihood", "unknown"]
+    )
+    tokens = shlex.split(plist["ProgramArguments"][2])
+    assert plist["StartInterval"] == 3600 and "StartCalendarInterval" not in plist
+    assert tokens[tokens.index("daily") + 1 :] == ["--project", "demo", "--parallel", "4", "--min-likelihood", "unknown"]
+
+
+def test_schedule_rejects_daily_options_without_daily():
+    from paperatlas.cli import main
+
+    with pytest.raises(SystemExit, match="--parallel only apply to the --daily run"):
+        main(["r2e", "schedule", "--parallel", "4"])
+
+
 def test_temperature_rejection_on_the_last_attempt_is_resent(monkeypatch):
     from paperatlas.llm import client as llm_client
 
