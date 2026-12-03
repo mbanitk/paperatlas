@@ -392,11 +392,31 @@ def cmd_explain(args: argparse.Namespace) -> None:
 def cmd_schedule(args: argparse.Namespace) -> None:
     from paperatlas.r2e.schedule import schedule, unschedule
 
+    daily_options = {
+        "--every-hours": args.every_hours,
+        "--parallel": args.parallel,
+        "--min-likelihood": args.min_likelihood,
+        "--per-topic": args.per_topic,
+        "--distill-limit": args.distill_limit,
+    }
+    if not args.daily and (used := [flag for flag, value in daily_options.items() if value is not None]):
+        raise SystemExit(f"error: {', '.join(used)} only apply to the --daily run")
+    if args.every_hours is not None and args.every_hours < 1:
+        raise SystemExit("error: --every-hours must be at least 1")
     what = "daily run" if args.daily else "weekly scan"
     if args.remove:
         print(f"{what} removed" if unschedule(args.daily) else f"no {what} installed")
         return
-    result = schedule(args.project, args.weekday, args.hour, install=args.install, daily=args.daily, minute=args.minute)
+    daily_args = [
+        str(part)
+        for flag, value in daily_options.items()
+        if value is not None and flag != "--every-hours"
+        for part in (flag, value)
+    ]
+    result = schedule(
+        args.project, args.weekday, args.hour, install=args.install, daily=args.daily, minute=args.minute,
+        every_hours=args.every_hours, daily_args=daily_args,
+    )
     print(f"installed {result}" if args.install else result)
 
 
@@ -628,6 +648,12 @@ def build_parser() -> argparse.ArgumentParser:
     weekly.add_argument("--hour", type=int, default=8)
     weekly.add_argument("--minute", type=int, default=0)
     weekly.add_argument("--daily", action="store_true", help="every day: `r2e daily` (new papers → experiments)")
+    weekly.add_argument("--every-hours", type=int, help="with --daily: run every N hours instead of at --hour")
+    weekly.add_argument("--parallel", type=int, help="with --daily: experiments at a time for a batch it starts")
+    weekly.add_argument("--min-likelihood", choices=["likely", "marginal", "unknown", "unlikely"],
+                        help="with --daily: least likely claims its batch tests")
+    weekly.add_argument("--per-topic", type=int, help="with --daily: papers kept per topic in each scan")
+    weekly.add_argument("--distill-limit", type=int, help="with --daily: papers distilled per scan")
     weekly.add_argument("--install", action="store_true")
     weekly.add_argument("--remove", action="store_true")
     weekly.set_defaults(func=cmd_schedule)
