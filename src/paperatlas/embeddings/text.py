@@ -8,7 +8,7 @@ from typing import Sequence
 
 import numpy as np
 
-from paperatlas.settings import EMBEDDING_DIM, EMBEDDING_MODEL
+from paperatlas.settings import EMBEDDING_DIM, EMBEDDING_MODEL, env
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 def _model():
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer(EMBEDDING_MODEL)
+    model = SentenceTransformer(EMBEDDING_MODEL, device=env("PAPERATLAS_EMBEDDING_DEVICE"))
     dim = (getattr(model, "get_embedding_dimension", None) or model.get_sentence_embedding_dimension)()
     if dim != EMBEDDING_DIM:
         raise RuntimeError(f"{EMBEDDING_MODEL} has dim {dim}, schema expects {EMBEDDING_DIM}")

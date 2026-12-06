@@ -48,7 +48,7 @@ Path(sys.argv[-1]).write_bytes(raw.read_bytes())
     subprocess.run(["git", "-C", str(demo_repo), "add", "."], check=True)
     subprocess.run(["git", "-C", str(demo_repo), "-c", "user.name=test", "-c", "user.email=test@localhost",
                     "commit", "-qm", "adapter"], check=True)
-    monkeypatch.setattr(applications, "_capacity", lambda: 2)
+    monkeypatch.setattr(applications, "host_capacity", lambda: 2)
     monkeypatch.setenv("APP_FIXTURE_RESULT", str(tmp_path / "raw.json"))
     return register_project(demo_repo)
 
@@ -117,7 +117,7 @@ def test_global_lock_and_host_pressure_prevent_dispatch(app, tmp_path, monkeypat
     with batch_lock(0) as held:
         assert held
         assert applications.application_run(["test-app"], tmp_path / "other")["status"] == "busy"
-    monkeypatch.setattr(applications, "_capacity", lambda: 0)
+    monkeypatch.setattr(applications, "host_capacity", lambda: 0)
     assert applications.application_run(["test-app"], tmp_path / "root")["status"] == "deferred_host_pressure"
     folder = tmp_path / "root" / str(get_project("test-app").id) / "interrupted"
     folder.mkdir()

@@ -161,7 +161,7 @@ def _perform(project, trial: Trial, folder: Path, contention: bool, study_id: st
     return {"project": project.name, "status": receipt["status"], "receipt": str(path)}
 
 
-def _capacity() -> int:
+def host_capacity() -> int:
     # The local automation is deployed on macOS. Unknown pressure must never grant extra capacity.
     pressure = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
                               capture_output=True, text=True, check=True, timeout=5)
@@ -229,7 +229,7 @@ def application_run(
                             "status": "already_measured", "receipt": str(receipt)}]}
         if not pending:
             return {"status": "no_untried_reviewed_configuration", "runs": [], "failed_receipts": failed}
-        capacity = min(_capacity(), parallel)
+        capacity = min(host_capacity(), parallel)
         if not capacity:
             return {"status": "deferred_host_pressure", "runs": [], "failed_receipts": failed}
         selected = sorted(pending, key=lambda entry: entry[0])[:capacity]
