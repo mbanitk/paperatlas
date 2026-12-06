@@ -241,9 +241,9 @@ def _paper_signals(paper_ids: list[str]) -> dict[str, dict]:
     return {row.paper_id: row._asdict() for row in rows}
 
 
-def ensure_paper_embeddings(store: PaperStore, report: Reporter = log_reporter) -> None:
+def ensure_paper_embeddings(store: PaperStore, report: Reporter = log_reporter, paper_ids: Optional[list[str]] = None) -> None:
     while True:
-        missing = store.papers_missing_embeddings(limit=512)
+        missing = store.papers_missing_embeddings(limit=512, paper_ids=paper_ids)
         if not missing:
             return
         vectors = embed_texts([paper_text(title, abstract) for _, title, abstract in missing])

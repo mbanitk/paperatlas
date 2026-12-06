@@ -47,6 +47,7 @@ class HttpSource:
         )
         self._last_call = 0.0
         self._failures = 0
+        self.last_error: Optional[str] = None
 
     @property
     def enabled(self) -> bool:
@@ -59,11 +60,14 @@ class HttpSource:
             results = self._search(query, since, limit)
         except (SourceError, httpx.HTTPError, ValueError, ElementTree.ParseError) as exc:
             self._failures += 1
+            # Do not expose a request URL here: some providers put their key in the query string.
+            self.last_error = f"{type(exc).__name__} contacting {self.name}"
             logger.warning("%s search failed for %r: %s", self.name, query, exc)
             if not self.enabled:
                 logger.warning("%s disabled for this run after repeated failures", self.name)
             return []
         self._failures = 0
+        self.last_error = None
         return results
 
     def _search(self, query: str, since: Optional[date], limit: int) -> list[PaperMetadata]:

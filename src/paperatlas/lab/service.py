@@ -547,8 +547,12 @@ def create_experiments(
     created: list[int] = []
     blocked: set[int] = set()
     with session_scope() as session:
-        if session.get(Project, project_id) is None:
+        project = session.get(Project, project_id)
+        if project is None:
             raise ServiceError(f"project {project_id} not found", 404)
+        if "local_experiments" in project.profile:
+            raise ServiceError("This application owns its experiment queue. Review a paper-linked configuration in "
+                               "its lab.yaml and use `r2e application-run`; the coding-agent builder is not used.", 409)
         step_experiment: list[tuple[int, bool]] = []
         for step in steps:
             claim_id = step["claim_id"]
