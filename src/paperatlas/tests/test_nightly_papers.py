@@ -52,7 +52,7 @@ def test_freeze_before_dispatch_and_reconcile(tmp_path, monkeypatch):
 
     def dispatch(d, row, study, trials, runner):
         attempts.append(study)
-        return {"status": "measured", "assessment": "inconclusive"}
+        return {"status": "measured", "assessment": "inconclusive", "measurements": row["findings"]}
 
     monkeypatch.setattr(m, "_followup", dispatch)
     m.nightly("run", night, root, trials)
@@ -64,7 +64,10 @@ def test_freeze_before_dispatch_and_reconcile(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="preregistered"):
         m.nightly("register", night, root, trials, source)
     tomorrow = date(2026, 1, 2)
-    m.nightly("brief", tomorrow, root, trials)
+    packet = m.nightly("brief", tomorrow, root, trials)
+    carry = packet["findings"]["followup:2026-01-01:1"]
+    assert carry["target"] is None and carry["workload"] == "serial"
+    assert "experiment:1" in carry["warnings"][0]
     with pytest.raises(ValueError, match="duplicate"):
         m.nightly("register", tomorrow, root, trials, source)
 

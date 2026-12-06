@@ -125,7 +125,8 @@ running batch picks up new claims itself). Its log is `data/logs/daily.log`.
 It is not a publication quota: if fewer hypotheses survive methods review, `edition.json`
 records the shortfall. The source material is measured project verdicts and standalone app
 receipts, including failures of the quality guardrails. Manuscripts are not ingested as
-independent sources or published.
+independent sources or published. Later editions can cite a measured follow-up by its study
+ID, linked to the parent experiment; a pending job or a prediction is never carried forward as a finding.
 
 ```sh
 paperatlas r2e nightly-papers brief     # freeze the evidence; emit IDs, prior drafts and submission schema

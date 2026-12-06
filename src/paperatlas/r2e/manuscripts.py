@@ -110,7 +110,8 @@ def generate(findings: dict, history: list[dict], client) -> Edition:
     used = {h["target_id"] for h in history}
     for project in sorted({r["project"] for r in findings.values()}):
         rows = [(k, r) for k, r in findings.items() if r["project"] == project and k not in used]
-        selected.update(rows[:20])
+        selected.update([(k, r) for k, r in rows if r.get("target")][:20])
+        selected.update([(k, r) for k, r in rows if not r.get("target")][:6])
     packet = json.dumps({"observations": selected, "previous": history, "schema": Edition.model_json_schema()})
     edition = Edition.model_validate_json(extract_json_object(client.generate(AUTHOR_BRIEF, packet)))
     _validate(edition, selected, history)
@@ -242,9 +243,38 @@ def _history(root: Path, night: str) -> list[dict]:
     return [
         {"night": path.parent.name, "title": d["title"], "target_id": d["target_id"], "hypothesis": d["hypothesis"]}
         for path in sorted(root.glob("*/edition.json"))
-        if path.parent.name != night
+        if path.parent.name < night
         for d in _read(path)["drafts"]
     ]
+
+
+def _measured_followups(root: Path, night: str) -> dict:
+    """Later papers may cite actual follow-up measurements, never draft prose as independent evidence."""
+    observations = {}
+    for edition in sorted(root.glob("*/edition.json"), reverse=True):
+        folder = edition.parent
+        if folder.name >= night:
+            continue
+        sources = _read(folder / "evidence.json")["findings"]
+        for slot, draft in enumerate(_read(edition)["drafts"], 1):
+            path = folder / f"followup-{slot}.json"
+            if not path.exists():
+                continue
+            outcome = _read(path)
+            if not (values := _estimate(outcome.get("measurements") or {})):
+                continue
+            parent = draft["target_id"]
+            observations[f"followup:{folder.name}:{slot}"] = {
+                **sources[parent],
+                "findings": values,
+                "adoption": None,
+                "target": None,
+                "workload": draft["workload"],
+                "verdict": outcome["assessment"],
+                "warnings": [f"Preregistered {draft['endpoint']} follow-up to {parent}; not independent prior art."],
+                "execution_record": str(path),
+            }
+    return observations
 
 
 def _validate(edition: Edition, findings: dict, history: list[dict]) -> None:
@@ -432,7 +462,9 @@ def nightly(
         if not snapshot.exists():
             if action not in ("brief", "generate"):
                 raise ValueError("prepare the evidence snapshot with 'brief' first")
-            _save(snapshot, _snapshot(trials))
+            packet = _snapshot(trials)
+            packet["findings"] = {**_measured_followups(root, folder.name), **packet["findings"]}
+            _save(snapshot, packet)
         evidence = _read(snapshot)
         history = _history(root, folder.name)
         if action == "brief":
