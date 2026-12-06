@@ -118,6 +118,34 @@ It starts the services if no worker is alive, scans (topics → discover, includ
 for claims not yet tested on the current engine unless a batch is already running (only one runs per project; a
 running batch picks up new claims itself). Its log is `data/logs/daily.log`.
 
+### Nightly research papers
+
+`paperatlas r2e nightly-papers` keeps private, dated manuscripts under
+`$PAPERATLAS_DATA_DIR/nightly-papers/YYYY-MM-DD/`. A night targets **two distinct drafts**.
+It is not a publication quota: if fewer hypotheses survive methods review, `edition.json`
+records the shortfall. The source material is measured project verdicts and standalone app
+receipts, including failures of the quality guardrails. Manuscripts are not ingested as
+independent sources or published.
+
+```sh
+paperatlas r2e nightly-papers brief     # freeze the evidence; emit IDs, prior drafts and submission schema
+paperatlas r2e nightly-papers generate  # optional: author and critique using a local Responses API
+paperatlas r2e nightly-papers run       # run approved app protocols or queue native inference follow-ups
+```
+
+For `generate`, configure `PAPERATLAS_LLM_BASE_URL` on loopback and `PAPERATLAS_LLM_MODEL`.
+Alternatively a scheduled research author can use `brief`, check the original sources, then
+`register --submission edition.json`. Both paths freeze the hypotheses, metrics, thresholds
+and workloads **before** requesting follow-ups. A new inference study can select a different
+registered workload for the adoption check; an app study must use its own reviewed protocol.
+`--evidence-dir` selects the app receipt store. If the application adapter is installed in a
+separate PaperAtlas environment, set `PAPERATLAS_APPLICATION_RUNNER` to its executable.
+
+Repeat `run --night YYYY-MM-DD` to collect outstanding results. Each study has an idempotent
+request ID; a queued experiment is not a result. Inference uses the existing worker and
+approval gates; standalone apps keep their own queues. Local interval tests are exploratory:
+they do not establish novelty, generalization, production suitability, or peer review.
+
 ## Command line
 
 The CLI uses the same service layer and job queue as the console, so either can approve a gate.

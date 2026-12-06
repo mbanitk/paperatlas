@@ -1345,7 +1345,10 @@ def retry_experiment(experiment_id: int) -> dict[str, Any]:
 RERUNNABLE_STATUSES = ("awaiting_decision", "merged", "dropped", "rejected", "failed", "cancelled")
 
 
-def rerun_experiment(experiment_id: int, replan: bool = False, comment: Optional[str] = None) -> dict[str, Any]:
+def rerun_experiment(
+    experiment_id: int, replan: bool = False, comment: Optional[str] = None, *, request_id: Optional[str] = None,
+    adoption_workload: Optional[str] = None,
+) -> dict[str, Any]:
     """Start a new experiment for the same claim (same mode and bundle) on the project's current code.
 
     By default the new experiment reuses the previous spec and stops at Gate 2 so it can be reviewed or edited;
@@ -1353,6 +1356,12 @@ def rerun_experiment(experiment_id: int, replan: bool = False, comment: Optional
     experiment is left untouched (its verdict and branch stay available)."""
     with session_scope() as session:
         old = _lock_experiment(session, experiment_id, RERUNNABLE_STATUSES)
+        if request_id:
+            existing = session.scalar(select(Experiment).where(Experiment.thread_id == request_id))
+            if existing:
+                if existing.rerun_of_experiment_id != old.id:
+                    raise ServiceError("re-run request already belongs to a different experiment", 409)
+                return get_experiment(existing.id)
         in_flight = session.execute(
             select(Experiment.id, Experiment.status).where(
                 Experiment.project_id == old.project_id,
@@ -1366,11 +1375,15 @@ def rerun_experiment(experiment_id: int, replan: bool = False, comment: Optional
         spec = {}
         if not replan and old.spec:
             spec = {k: v for k, v in old.spec.items() if k not in ("prediction",)}
+        if adoption_workload is not None:
+            if not spec:
+                raise ServiceError("a workload transfer requires an existing protocol")
+            spec = apply_overrides(spec, {"workload": adoption_workload}, session.get(Project, old.project_id).profile)
         experiment = Experiment(
             project_id=old.project_id,
             claim_id=old.claim_id,
             triage_id=old.triage_id,
-            thread_id=f"exp-{uuid.uuid4()}",
+            thread_id=request_id or f"exp-{uuid.uuid4()}",
             status="queued",
             mode=old.mode,
             bundle_claim_ids=list(old.bundle_claim_ids or []),

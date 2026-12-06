@@ -12,6 +12,8 @@ import json
 import logging
 import sys
 import time
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 from paperatlas.services.common import configure_logging
@@ -337,6 +339,12 @@ def cmd_watch(args: argparse.Namespace) -> None:
         time.sleep(2)
 
 
+def cmd_nightly_papers(args: argparse.Namespace) -> None:
+    from paperatlas.r2e.manuscripts import command
+
+    command(args)
+
+
 def cmd_digest(args: argparse.Namespace) -> None:
     from paperatlas.r2e.digest import write_digest
 
@@ -594,6 +602,15 @@ def build_parser() -> argparse.ArgumentParser:
     digest.add_argument("--project", required=True)
     digest.add_argument("--days", type=int, default=7)
     digest.set_defaults(func=cmd_digest)
+
+    papers = r2e_sub.add_parser("nightly-papers", help="author private research drafts and test their predictions")
+    papers.add_argument("action", choices=("brief", "generate", "register", "run"))
+    papers.add_argument("--night", type=date.fromisoformat, default=date.today(), help="local date (YYYY-MM-DD)")
+    papers.add_argument("--submission", type=Path, help="reviewed edition JSON for register")
+    papers.add_argument("--evidence-dir", type=Path,
+                        default=Path.home() / "Library/Application Support/PaperAtlas/application-trials",
+                        help="standalone application-run receipt directory")
+    papers.set_defaults(func=cmd_nightly_papers)
 
     batch = r2e_sub.add_parser(
         "batch", help="run every claim testable on the project, one experiment at a time (auto-approves Gate 2)"
