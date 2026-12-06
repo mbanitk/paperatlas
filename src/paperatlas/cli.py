@@ -364,6 +364,24 @@ def cmd_batch(args: argparse.Namespace) -> None:
               parallel=args.parallel, min_likelihood=args.min_likelihood)
 
 
+def cmd_application_run(args: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from paperatlas.lab.applications import ApplicationError, application_run
+
+    try:
+        _print(application_run(args.project, Path(args.evidence_dir), args.parallel, args.flag,
+                               args.workload, args.metric, args.study_id))
+    except ApplicationError as exc:
+        sys.exit(f"application-run: {exc}")
+
+
+def cmd_application_research(args: argparse.Namespace) -> None:
+    from paperatlas.discovery.ranking import application_research
+
+    _print(application_research(args.project))
+
+
 def cmd_report(args: argparse.Namespace) -> None:
     from paperatlas.lab.report import rerender_report
 
@@ -631,6 +649,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="also re-run claims whose experiments predate the engine's last change (hardware, models or stack in lab.yaml)",
     )
     batch.set_defaults(func=cmd_batch)
+
+    apps = r2e_sub.add_parser("application-run", help="request reviewed A/B trials from independent CPU applications")
+    apps.add_argument("--project", action="append", required=True, help="registered application (repeatable)")
+    apps.add_argument("--evidence-dir", required=True, help="shared absolute path for durable dispatch receipts")
+    apps.add_argument("--parallel", type=int, choices=(1, 2), default=2)
+    apps.add_argument("--flag", help="specific reviewed flag (requires --workload and --metric)")
+    apps.add_argument("--workload")
+    apps.add_argument("--metric")
+    apps.add_argument("--study-id", help="idempotency key for an explicitly requested follow-up trial")
+    apps.set_defaults(func=cmd_application_run)
+
+    intake = r2e_sub.add_parser("application-research", help="search one application's topical literature and rank claims for review")
+    intake.add_argument("--project", required=True)
+    intake.set_defaults(func=cmd_application_research)
 
     report = r2e_sub.add_parser("report", help="re-render an experiment's HTML report from stored results")
     report.add_argument("experiment", type=int)

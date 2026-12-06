@@ -22,8 +22,8 @@ from paperatlas.llm.client import LLMClient, LLMError
 logger = logging.getLogger(__name__)
 _EMBED_LOCK = threading.Lock()
 
-SYSTEM_PROMPT = """You are a senior ML-systems researcher reviewing {document} for an \
-engineering team that builds and operates LLM inference services.
+SYSTEM_PROMPT = """You are reviewing {document} for an engineering team. Use the document's actual domain \
+(e.g. LLM inference, caching, information retrieval or build/test systems).
 
 Extract between {min_concepts} and {max_concepts} distinct technical concepts from the document: \
 methods, algorithms, system designs, key empirical findings, evaluation methods and important \
@@ -39,7 +39,7 @@ For each concept provide:
 memory, accuracy, cost, energy, ...) that could be reproduced by changing a system.
   - category: the closest category.
   - technique: 1-2 sentences describing the idea concretely.
-  - change_required: the concrete change needed in an existing inference stack to adopt it.
+  - change_required: the concrete change needed in a system in that domain to adopt it.
   - effects: each measurable effect the document claims. `value` + `unit` describe the CHANGE \
 versus the baseline exactly as reported (e.g. 30 and "%" for "30% lower latency", 2.1 and "x" for \
 "2.1x higher throughput"); for a change in percentage points (e.g. "error 10% -> 8%") use \
@@ -100,12 +100,14 @@ class ClaimExtractor:
         max_concepts: int = 10,
         max_chars: int = 60000,
         dedup_threshold: float = 0.85,
+        strict: bool = False,
     ) -> None:
         self.client = client
         self.min_concepts = min_concepts
         self.max_concepts = max_concepts
         self.max_chars = max_chars
         self.dedup_threshold = dedup_threshold
+        self.strict = strict
         self.heuristic = HeuristicConceptExtractor(max_concepts=max_concepts)
 
     @property
@@ -118,8 +120,12 @@ class ClaimExtractor:
             try:
                 concepts = self._extract_llm(row)
             except LLMError as exc:
+                if self.strict:
+                    raise
                 logger.warning("LLM distillation failed for %s: %s", row.get("paper_id"), exc)
         if not concepts:
+            if self.strict:
+                raise LLMError("No valid concepts in the distillation response")
             concepts = self._extract_heuristic(row)
         with _EMBED_LOCK:
             unique = deduplicate_concepts(
