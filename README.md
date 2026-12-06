@@ -157,7 +157,9 @@ paperatlas r2e application-run --project artifact-cache --evidence-dir "/absolut
 
 Research intake rotates through the app's queries, searches one query for up to five Crossref records, and ranks
 linked papers in a project-specific topic. It distills at most one abstract per call if an LLM is configured; otherwise
-it retains the bibliography for review. A discovered claim cannot execute code or enqueue a trial. Review the
+it retains the bibliography for review. On a Mac shared with inference, set `PAPERATLAS_EMBEDDING_DEVICE=cpu`
+and `OMP_NUM_THREADS=1` for these CLI processes: literature embeddings must not contend for Metal. Leave the
+inference service's environment unchanged. A discovered claim cannot execute code or enqueue a trial. Review the
 method in its source paper, implement it in the app, and re-register the reviewed deployment and `local_experiments`
 entry. Adding an app or query never replaces the inference schedule or its trending topics.
 

@@ -38,6 +38,7 @@ def application_research(project_name: str) -> dict:
     from paperatlas.discovery.sources.crossref import CrossrefSource
     from paperatlas.distill.extractor import ClaimExtractor
     from paperatlas.distill.pipeline import DistillPipeline
+    from paperatlas.lab.applications import host_capacity
     from paperatlas.lab.matcher import match_project
     from paperatlas.lab.profiler import get_project
     from paperatlas.llm.client import build_default_llm_client
@@ -46,6 +47,8 @@ def application_research(project_name: str) -> dict:
     slug = application_topic(project.id)
     if not slug:
         raise ValueError(f"{project.name} is not an independent application")
+    if not host_capacity():
+        return {"project": project.name, "status": "deferred_host_pressure"}
     with session_scope() as session:
         topic = session.scalars(select(Topic).where(Topic.slug == slug)).one()
         session.expunge(topic)
