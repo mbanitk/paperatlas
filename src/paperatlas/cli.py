@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from paperatlas.services.common import configure_logging
+from paperatlas.settings import application_evidence_dir
 
 
 def _print(value: Any) -> None:
@@ -626,7 +627,7 @@ def build_parser() -> argparse.ArgumentParser:
     papers.add_argument("--night", type=date.fromisoformat, default=date.today(), help="local date (YYYY-MM-DD)")
     papers.add_argument("--submission", type=Path, help="reviewed edition JSON for register")
     papers.add_argument("--evidence-dir", type=Path,
-                        default=Path.home() / "Library/Application Support/PaperAtlas/application-trials",
+                        default=application_evidence_dir(),
                         help="standalone application-run receipt directory")
     papers.set_defaults(func=cmd_nightly_papers)
 

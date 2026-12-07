@@ -206,6 +206,12 @@ Failure receipts are kept. After an interruption, inspect the app's queue and ra
 a `submitted` receipt; never discard it or automatically resubmit an uncertain request. Results are preliminary
 local comparisons, **not** paper reproduction, a merge/adoption decision, or permission to publish.
 
+Open **Experiments → Standalone app runs** in the console to browse receipts by project. Each run has a
+read-only page with its source paper, workload, measured metrics, uncertainty, quality check and revision.
+Follow-up studies appear as separate runs. The lab API reads `~/Library/Application Support/PaperAtlas/application-trials`
+by default; if the runner uses a different `--evidence-dir`, set `PAPERATLAS_APPLICATION_EVIDENCE_DIR` on
+the lab API to that directory. The console does not need the apps' bearer tokens or access to their raw traces.
+
 ## Command line
 
 The CLI uses the same service layer and job queue as the console, so either can approve a gate.

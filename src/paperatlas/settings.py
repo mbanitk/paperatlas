@@ -44,6 +44,11 @@ def data_dir() -> Path:
     return path
 
 
+def application_evidence_dir() -> Path:
+    default = Path.home() / "Library/Application Support/PaperAtlas/application-trials"
+    return Path(env("PAPERATLAS_APPLICATION_EVIDENCE_DIR") or default).expanduser()
+
+
 def llm_api_key() -> str | None:
     return env("PAPERATLAS_LLM_API_KEY") or env("OPENAI_API_KEY")
 

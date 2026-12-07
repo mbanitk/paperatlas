@@ -1,4 +1,5 @@
 import type {
+  ApplicationRun,
   ClaimDetail,
   Claim,
   Experiment,
@@ -214,6 +215,10 @@ export const api = {
       get<ExperimentSummary[]>(`/lab/experiments${buildQuery(params)}`, signal),
     searchExperiments: (params: ExperimentSearchParams = {}, signal?: AbortSignal) =>
       get<ExperimentSearchResult>(`/lab/experiments/search${buildQuery({ ...params })}`, signal),
+    applicationRuns: (project_id: number | undefined, offset: number, limit: number, signal?: AbortSignal) =>
+      get<Paged<ApplicationRun>>(`/lab/application-runs${buildQuery({ project_id, offset, limit })}`, signal),
+    applicationRun: (id: string, key: string, signal?: AbortSignal) =>
+      get<ApplicationRun>(`/lab/application-runs/${encodeURIComponent(id)}/${encodeURIComponent(key)}`, signal),
     experiment: (id: number, signal?: AbortSignal) => get<Experiment>(`/lab/experiments/${id}`, signal),
     editSpec: (id: number, overrides: Record<string, unknown>) =>
       patch<ExperimentSpec>(`/lab/experiments/${id}/spec`, { overrides }),

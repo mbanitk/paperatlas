@@ -165,6 +165,20 @@ export const useExperiment = (id: number) =>
     },
   })
 
+export const useApplicationRuns = (project: number | undefined, offset: number, limit: number) =>
+  useQuery({
+    queryKey: ['application-runs', project ?? 'all', offset, limit],
+    queryFn: ({ signal }) => api.lab.applicationRuns(project, offset, limit, signal),
+    refetchInterval: 30_000,
+  })
+
+export const useApplicationRun = (id: string, key: string) =>
+  useQuery({
+    queryKey: ['application-run', id, key],
+    queryFn: ({ signal }) => api.lab.applicationRun(id, key, signal),
+    refetchInterval: (query) => query.state.data?.status === 'submitted' ? 15_000 : false,
+  })
+
 export const useExperimentLog = (id: number, enabled = true) =>
   useQuery({ queryKey: keys.experimentLog(id), queryFn: () => api.lab.log(id), enabled })
 

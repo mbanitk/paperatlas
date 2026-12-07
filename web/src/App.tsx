@@ -10,6 +10,7 @@ import ResearchLayout from './pages/research/ResearchLayout'
 const Recommendations = lazy(() => import('./pages/Recommendations'))
 const Experiments = lazy(() => import('./pages/Experiments'))
 const ExperimentDetail = lazy(() => import('./pages/ExperimentDetail'))
+const StandaloneRunDetail = lazy(() => import('./pages/experiment/StandaloneRuns'))
 const Topics = lazy(() => import('./pages/research/Topics'))
 const TopicDetail = lazy(() => import('./pages/research/TopicDetail'))
 const Papers = lazy(() => import('./pages/research/Papers'))
@@ -29,6 +30,7 @@ export default function App() {
           <Route index element={<Overview />} />
           <Route path="recommendations" element={<Recommendations />} />
           <Route path="experiments" element={<Experiments />} />
+          <Route path="experiments/standalone/:projectId/:runKey" element={<StandaloneRunDetail />} />
           <Route path="experiments/:id" element={<ExperimentDetail />} />
           <Route path="research" element={<ResearchLayout />}>
             <Route index element={<Navigate to="topics" replace />} />
