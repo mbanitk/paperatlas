@@ -218,14 +218,13 @@ class PaperStore:
             )
 
     def papers_missing_embeddings(
-        self, limit: int = 1000
+        self, limit: int = 1000, paper_ids: Optional[Sequence[str]] = None
     ) -> list[tuple[str, str, Optional[str]]]:
         with session_scope(self.url) as session:
-            rows = session.execute(
-                select(Paper.paper_id, Paper.title, Paper.abstract)
-                .where(Paper.embedding.is_(None))
-                .limit(limit)
-            ).all()
+            query = select(Paper.paper_id, Paper.title, Paper.abstract).where(Paper.embedding.is_(None))
+            if paper_ids is not None:
+                query = query.where(Paper.paper_id.in_(paper_ids))
+            rows = session.execute(query.limit(limit)).all()
         return [tuple(row) for row in rows]
 
     def set_paper_embeddings(self, embeddings: dict[str, Any]) -> None:

@@ -24,6 +24,7 @@ import { recommendForSummary, summarizeFailure } from '../lib/protocol'
 import { GATE, MODE } from '../lib/semantics'
 import { stagesForStatus } from '../lib/stages'
 import { ExperimentListFilters } from './experiment/ListFilters'
+import { StandaloneRuns } from './experiment/StandaloneRuns'
 
 function TitleCell({ experiment }: { experiment: ExperimentSummary }) {
   const mode = experiment.mode && experiment.mode !== 'single' ? MODE[experiment.mode]?.label : null
@@ -229,7 +230,7 @@ export default function Experiments() {
             : undefined
         }
         description={
-          <span className="max-sm:hidden">Each experiment implements one paper’s claim behind a feature flag, A/B tests it on your project, and compares the result with the paper.</span>
+          <span className="max-sm:hidden">Browse standalone application runs and claim experiments across your projects.</span>
         }
         actions={
           <>
@@ -281,6 +282,8 @@ export default function Experiments() {
           </Banner>
         </div>
       )}
+      <StandaloneRuns key={projectId ?? 'all'} project={projectId} />
+      <h2 className="mb-2 text-title">Claim experiments</h2>
       <Tabs<ExperimentTab>
         id="experiment-tabs"
         label="Experiment lists"

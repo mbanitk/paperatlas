@@ -429,6 +429,34 @@ export interface Paged<T> {
   items: T[]
 }
 
+export interface ApplicationMetric {
+  baseline_median: number
+  variant_median: number
+  median_improvement_pct: number
+  ci_low_pct: number | null
+  ci_high_pct: number | null
+  pairs: number
+}
+
+export interface ApplicationRun {
+  project_id: number
+  key: string
+  project: string
+  status: 'submitted' | 'measured' | 'failed'
+  started_at: string
+  finished_at: string | null
+  trial: { flag: string; workload: string; metric: string; source_url: string; hypothesis: string }
+  git_sha: string
+  study_id: string | null
+  potential_contention: boolean
+  evidence: {
+    job_id: string
+    quality_ok: boolean
+    median_delta_pct: number | null
+    per_metric: Record<string, ApplicationMetric>
+  } | null
+}
+
 export interface PaperSummary {
   paper_id: string
   doc_type: string

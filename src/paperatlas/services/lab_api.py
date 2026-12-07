@@ -8,7 +8,7 @@ from fastapi import Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from paperatlas.lab import service
+from paperatlas.lab import application_results, service
 from paperatlas.lab.events import enqueue, events_since, latest_event_id, list_jobs
 from paperatlas.lab.profiler import ProfileError, get_project, project_dict, register_project
 from paperatlas.services.common import create_app, sse_response
@@ -182,6 +182,20 @@ def get_triage(triage_id: int) -> dict[str, Any]:
 @app.get("/triage/{triage_id}/stream", tags=["triage"])
 def stream_triage(triage_id: int, request: Request, after: int = 0):
     return sse_response(lambda cursor: events_since(cursor, triage_id=triage_id), request, after)
+
+
+@app.get("/application-runs", tags=["experiments"])
+def application_runs(
+    project_id: Optional[int] = Query(None, ge=1),
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+) -> application_results.RunPage:
+    return application_results.list_runs(project_id, limit, offset)
+
+
+@app.get("/application-runs/{project_id}/{key}", tags=["experiments"])
+def application_run(project_id: int, key: str) -> application_results.ApplicationRun:
+    return application_results.get_run(project_id, key)
 
 
 @app.post("/experiments", tags=["experiments"])

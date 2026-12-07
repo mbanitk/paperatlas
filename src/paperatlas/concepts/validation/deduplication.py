@@ -7,6 +7,8 @@ from typing import Dict, List
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
+from paperatlas.settings import env
+
 logger = logging.getLogger(__name__)
 
 
@@ -49,7 +51,7 @@ def _embed(texts: List[str], model_name: str) -> np.ndarray | None:
 def _get_model(model_name: str):
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(model_name)
+    return SentenceTransformer(model_name, device=env("PAPERATLAS_EMBEDDING_DEVICE"))
 
 
 def _dedup_string_fallback(concepts: List[Dict]) -> List[Dict]:

@@ -118,6 +118,100 @@ It starts the services if no worker is alive, scans (topics → discover, includ
 for claims not yet tested on the current engine unless a batch is already running (only one runs per project; a
 running batch picks up new claims itself). Its log is `data/logs/daily.log`.
 
+### Nightly research papers
+
+`paperatlas r2e nightly-papers` keeps private, dated manuscripts under
+`$PAPERATLAS_DATA_DIR/nightly-papers/YYYY-MM-DD/`. A night targets **two distinct drafts**.
+It is not a publication quota: if fewer hypotheses survive methods review, `edition.json`
+records the shortfall. The source material is measured project verdicts and standalone app
+receipts, including failures of the quality guardrails. Manuscripts are not ingested as
+independent sources or published. Later editions can cite a measured follow-up by its study
+ID, linked to the parent experiment; a pending job or a prediction is never carried forward as a finding.
+
+```sh
+paperatlas r2e nightly-papers brief     # freeze the evidence; emit IDs, prior drafts and submission schema
+paperatlas r2e nightly-papers generate  # optional: author and critique using a local Responses API
+paperatlas r2e nightly-papers run       # run approved app protocols or queue native inference follow-ups
+```
+
+For `generate`, configure `PAPERATLAS_LLM_BASE_URL` on loopback and `PAPERATLAS_LLM_MODEL`.
+Alternatively a scheduled research author can use `brief`, check the original sources, then
+`register --submission edition.json`. Both paths freeze the hypotheses, metrics, thresholds
+and workloads **before** requesting follow-ups. A new inference study can select a different
+registered workload for the adoption check; an app study must use its own reviewed protocol.
+`--evidence-dir` selects the app receipt store. If the application adapter is installed in a
+separate PaperAtlas environment, set `PAPERATLAS_APPLICATION_RUNNER` to its executable.
+
+Repeat `run --night YYYY-MM-DD` to collect outstanding results. Each study has an idempotent
+request ID; a queued experiment is not a result. Inference uses the existing worker and
+approval gates; standalone apps keep their own queues. Local interval tests are exploratory:
+they do not establish novelty, generalization, production suitability, or peer review.
+
+### Independently deployed experiment applications
+
+For a local software, ML or build/test use case, register the **application's own clean, pinned deployment checkout**.
+It owns its loopback service, startup/health/shutdown, single-job queue, benchmark fixtures, correctness oracle
+and durable raw results. Keep state outside the checkout. PaperAtlas neither installs an experimental feature
+nor switches the service's default. These projects do **not** use the inference builder, GPU lock or `r2e daily`.
+
+In addition to the standard root `lab.yaml` profile (`name`, `description`, `repo_kind`, `hardware` with
+`accelerator: cpu`, `models: {}`, `metrics`, `workloads`, `commands`), declare:
+
+```yaml
+discovery_queries: [cache eviction scan resistance, build artifact caching]
+local_experiments:
+  - flag: sieve
+    workload: mixed-scan
+    metric: hit_rate
+    source_url: https://www.usenix.org/conference/nsdi24/presentation/zhang-yazhuo
+    hypothesis: SIEVE improves hit rate over LRU on mixed hot and scan traffic at equal capacity.
+```
+
+`commands.list_flags` must print a JSON array of named flags. `commands.bench_ab` is an **argv template** (no
+shell pipelines or expansions); it must accept `{flags}`, `{baseline_flags}`, `{workload}`, `{rounds}`,
+`{warmup}`, `{out}`. The adapter submits to the deployed app and waits; the app must enforce a job deadline
+of at most 120 seconds even if the client disappears. PaperAtlas allows 180 seconds for the client. A run uses
+five alternating paired rounds after one discarded warmup per arm, empty baseline flags and one reviewed variant.
+
+The exported JSON must match a separate, app-owned durable result: `schema_version: 1`, `workload`,
+`arms.{baseline,variant}.flags`, `rounds[].{arm,metrics}`, `quality.{baseline,variant}.{n,exact_match}`
+(the same number of distinct cases, fraction matching the app's oracle), and `environment.{git_sha,job_id,result_path}`.
+Incomplete, mismatched or non-finite measurements are errors, not negative results.
+
+```bash
+paperatlas r2e project add /absolute/path/to/deployed-app
+paperatlas r2e application-research --project artifact-cache
+paperatlas r2e application-run --project artifact-cache --evidence-dir "/absolute/persistent/evidence"
+```
+
+Research intake rotates through the app's queries, searches one query for up to five Crossref records, and ranks
+linked papers in a project-specific topic. It distills at most one abstract per call if an LLM is configured; otherwise
+it retains the bibliography for review. On a Mac shared with inference, set `PAPERATLAS_EMBEDDING_DEVICE=cpu`
+and `OMP_NUM_THREADS=1` for these CLI processes: literature embeddings must not contend for Metal. Leave the
+inference service's environment unchanged. A discovered claim cannot execute code or enqueue a trial. Review the
+method in its source paper, implement it in the app, and re-register the reviewed deployment and `local_experiments`
+entry. Adding an app or query never replaces the inference schedule or its trending topics.
+
+`application-run` accepts repeated `--project` arguments. One dispatch can submit at most one job per selected
+app, up to two CPU apps total when macOS reports normal memory pressure and CPU headroom. Overlapping dispatches
+exit `busy`. Concurrent measurements are marked for isolated confirmation; even `--parallel 1` does not guarantee
+an idle host. Use **one shared absolute evidence directory** across manual, hourly and manuscript jobs. Each
+reviewed configuration is tried once per deployed revision. For a preregistered follow-up, specify one
+`--project`, `--flag`, `--workload`, `--metric` and a stable `--study-id`; a repeat of the same request returns
+the original receipt, not another job. Repeating the same fixture under a new ID is not independent evidence.
+
+`<evidence-dir>/<project-id>/<request-key>/receipt.json` records the source, hypothesis, immutable revision,
+request, times, paired effect, quality and raw job reference; `result.json` and `adapter.log` sit beside it.
+Failure receipts are kept. After an interruption, inspect the app's queue and raw records before reconciling
+a `submitted` receipt; never discard it or automatically resubmit an uncertain request. Results are preliminary
+local comparisons, **not** paper reproduction, a merge/adoption decision, or permission to publish.
+
+Open **Experiments → Standalone app runs** in the console to browse receipts by project. Each run has a
+read-only page with its source paper, workload, measured metrics, uncertainty, quality check and revision.
+Follow-up studies appear as separate runs. The lab API reads `~/Library/Application Support/PaperAtlas/application-trials`
+by default; if the runner uses a different `--evidence-dir`, set `PAPERATLAS_APPLICATION_EVIDENCE_DIR` on
+the lab API to that directory. The console does not need the apps' bearer tokens or access to their raw traces.
+
 ## Command line
 
 The CLI uses the same service layer and job queue as the console, so either can approve a gate.

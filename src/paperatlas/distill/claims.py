@@ -23,6 +23,9 @@ CATEGORIES = (
     "compression_pruning",
     "model_architecture",
     "training",
+    "software_engineering",
+    "information_retrieval",
+    "build_testing",
     "other",
 )
 CONCEPT_KINDS = (

@@ -889,7 +889,12 @@ def triage_step(stage: str) -> Callable:
 
 @triage_step("topics")
 def node_topics(state: TriageState, report) -> dict:
+    from paperatlas.discovery.ranking import application_topic
+
     options = state.get("options") or {}
+    if slug := application_topic(state["project_id"]):
+        report("topics", f"Searching the application's research topic: {slug}", None)
+        return {"options": {**options, "topics": [slug]}}
     with session_scope() as session:
         has_topics = session.scalar(select(Topic.id).where(Topic.rank.is_not(None)).limit(1)) is not None
     if options.get("refresh_topics") or not has_topics:
@@ -933,7 +938,7 @@ def node_distill(state: TriageState, report) -> dict:
     llm = build_default_llm_client() if options.get("use_llm", True) else None
     pipeline = DistillPipeline(extractor=ClaimExtractor(llm))
     paper_ids = options.get("paper_ids") or []
-    stats = pipeline.run(limit=options.get("distill_limit", 60), paper_ids=paper_ids or None)
+    stats = pipeline.run(limit=options.get("distill_limit", 60), paper_ids=paper_ids)
     report("distill", f"Distilled {stats.papers} papers → {stats.claims} claim cards ({stats.testable_claims} testable)", None)
     return {}
 

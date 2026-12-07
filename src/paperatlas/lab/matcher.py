@@ -76,6 +76,9 @@ METRIC_KEYWORDS = [
 
 def map_metric(claim_metric: Optional[str], project_metrics: list[str]) -> Optional[str]:
     text = (claim_metric or "").lower()
+    for metric in project_metrics:
+        if metric.lower().replace("_", " ") == text.strip().replace("_", " "):
+            return metric
     for keywords, metric in METRIC_KEYWORDS:
         if any(keyword in text for keyword in keywords) and (metric in project_metrics or metric == "exact_match"):
             return metric
@@ -232,7 +235,8 @@ def match_project(
         hardware = profile.get("hardware") or {}
         metrics = [m["name"] for m in profile.get("metrics") or [] if m.get("name")]
         workload_names = [w["name"] if isinstance(w, dict) else str(w) for w in profile.get("workloads") or []]
-        priors = CATEGORY_PRIOR.get(profile.get("repo_kind", ""), CATEGORY_PRIOR["llm-inference-server"])
+        application = "local_experiments" in profile
+        priors = {} if application else CATEGORY_PRIOR.get(profile.get("repo_kind", ""), CATEGORY_PRIOR["llm-inference-server"])
         cluster_papers = set(
             session.scalars(
                 select(PaperTopic.paper_id)
@@ -240,9 +244,15 @@ def match_project(
                 .where(Topic.needs_gpu_cluster.is_(True))
             ).all()
         )
-        rows = session.execute(
-            select(Claim, Concept.kind).join(Concept, Concept.id == Claim.concept_id)
-        ).all()
+        query = select(Claim, Concept.kind).join(Concept, Concept.id == Claim.concept_id)
+        if application:
+            query = query.where(Claim.paper_id.in_(select(PaperTopic.paper_id).join(Topic).where(
+                Topic.slug == f"app-{project.id}-research")))
+        else:
+            app_only = select(PaperTopic.paper_id).join(Topic).where(Topic.status == "project").except_(
+                select(PaperTopic.paper_id).join(Topic).where(Topic.status != "project"))
+            query = query.where(Claim.paper_id.not_in(app_only))
+        rows = session.execute(query).all()
         claims = [claim for claim, _ in rows]
         kinds = {claim.id: kind for claim, kind in rows}
         tested = set(
@@ -276,6 +286,7 @@ def match_project(
         score *= score_factor(prediction)
         if claim.id in tested:
             score *= 0.3
+        target = map_metric(claim.primary_metric, metrics)
         scored.append(
             {
                 "claim": claim,
@@ -284,7 +295,7 @@ def match_project(
                 "effort_cost": EFFORT_COST.get(claim.effort or "medium", 1.6),
                 "score": round(score, 5),
                 "blockers": blockers,
-                "target_metric": map_metric(claim.primary_metric, metrics),
+                "target_metric": target if not application or target in metrics else None,
                 "rationale": None,
                 "prediction": prediction,
             }

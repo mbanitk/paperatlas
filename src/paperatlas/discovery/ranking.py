@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Optional, Sequence
 
 import numpy as np
@@ -13,7 +13,7 @@ from sqlalchemy import or_, select
 
 from paperatlas.concepts.extraction.pipeline import download_pdf_text
 from paperatlas.db.engine import session_scope
-from paperatlas.db.schema import Paper, PaperTopic, Topic
+from paperatlas.db.schema import Paper, PaperTopic, Project, Topic
 from paperatlas.db.store import PaperStore
 from paperatlas.discovery.config import EngineeringSettings, R2EConfig, load_config
 from paperatlas.discovery.sources import ENGINEERING_SOURCES, Source, build_sources
@@ -31,6 +31,54 @@ class DiscoverStats:
     selected: list[str] = field(default_factory=list)
     text_fetched: int = 0
     upstream: list[str] = field(default_factory=list)
+
+
+def application_research(project_name: str) -> dict:
+    """One bounded literature intake, directly (do not drain the shared worker queue)."""
+    from paperatlas.discovery.sources.crossref import CrossrefSource
+    from paperatlas.distill.extractor import ClaimExtractor
+    from paperatlas.distill.pipeline import DistillPipeline
+    from paperatlas.lab.applications import host_capacity
+    from paperatlas.lab.matcher import match_project
+    from paperatlas.lab.profiler import get_project
+    from paperatlas.llm.client import build_default_llm_client
+
+    project = get_project(project_name)
+    slug = application_topic(project.id)
+    if not slug:
+        raise ValueError(f"{project.name} is not an independent application")
+    if not host_capacity():
+        return {"project": project.name, "status": "deferred_host_pressure"}
+    with session_scope() as session:
+        topic = session.scalars(select(Topic).where(Topic.slug == slug)).one()
+        session.expunge(topic)
+    queries = topic.queries
+    topic.queries = [queries[int(datetime.now(UTC).timestamp() // 3600) % len(queries)]]
+    source = CrossrefSource(timeout=10)
+    source.max_retries = 1
+    since = date.today() - timedelta(days=load_config().topics.lookback_days)
+    added = expand_topic(topic, [source], since, 5)
+    if source.last_error:
+        raise RuntimeError(source.last_error)
+    ranked = rank_topic(topic.id, load_config())
+    # Public metadata only. Do not make heuristic claim cards look like evidence when no LLM is configured.
+    ids = [pid for pid, _ in ranked[:20]]
+    rows = {row["paper_id"]: row for row in PaperStore().fetch_by_ids(ids)}
+    intake = next((rows[pid] for pid in ids if not rows[pid]["distilled_at"] and rows[pid].get("abstract")), None)
+    llm = build_default_llm_client()
+    processed = None
+    if intake and llm:
+        pipeline = DistillPipeline(extractor=ClaimExtractor(llm, min_concepts=1, max_concepts=4, strict=True), concurrency=1)
+        stats = pipeline.run(limit=1, paper_ids=[intake["paper_id"]], group=False, explain=False)
+        if stats.papers != 1:
+            raise RuntimeError(f"Could not distill {intake['paper_id']}; inspect the extraction log")
+        processed = intake["paper_id"]
+    matches = match_project(project.id, use_llm=False)
+    cards = "distilled" if processed else ("no_configured_provider" if llm is None else "no_undistilled_abstract")
+    return {"project": project.name, "query": topic.queries[0], "added": added, "papers": len(ranked),
+            "reading_list": [{k: rows[pid][k] for k in ("paper_id", "title", "url")} for pid in ids[:5]],
+            "distilled": processed, "claim_cards": cards, "llm_configured": llm is not None, "matches": len(matches),
+            "for_review": [item for item in matches if not item["blockers"]][:5]}
 
 
 def paper_score(
@@ -123,7 +171,7 @@ def expand_topic(topic: Topic, sources: Sequence[Source], since: date, per_query
     if not items:
         return 0
     ids = list(dict.fromkeys(store.upsert_many(items)))
-    ensure_paper_embeddings(store)
+    ensure_paper_embeddings(store, paper_ids=ids)
     centroid = np.asarray(topic.embedding, dtype=np.float32)
     added = 0
     with session_scope() as session:
@@ -173,6 +221,23 @@ def rank_topic(topic_id: int, config: R2EConfig) -> list[tuple[str, float]]:
         return [(paper_id, link.score) for link, paper_id in scored]
 
 
+def application_topic(project_id: int) -> Optional[str]:
+    """A stable, unranked topic for one application's queries, outside the global inference rotation."""
+    with session_scope() as session:
+        project = session.get(Project, project_id)
+        if project is None or "local_experiments" not in project.profile:
+            return None
+        slug = f"app-{project.id}-research"
+        topic = session.scalar(select(Topic).where(Topic.slug == slug)) or Topic(slug=slug)
+        topic.name = f"{project.name} research"
+        topic.description = project.profile.get("description")
+        topic.queries = project.profile["discovery_queries"]
+        topic.embedding = project.embedding
+        topic.status = "project"
+        session.add(topic)
+        return slug
+
+
 def discover(
     topic_slugs: Optional[Sequence[str]] = None,
     per_topic: Optional[int] = None,
@@ -190,6 +255,8 @@ def discover(
     since = date.today() - timedelta(days=config.topics.lookback_days)
     store = PaperStore()
     stats = DiscoverStats()
+    if project_id is not None and not topic_slugs and (slug := application_topic(project_id)):
+        topic_slugs = [slug]
 
     with session_scope() as session:
         query = select(Topic).where(Topic.rank.is_not(None)).order_by(Topic.rank)
