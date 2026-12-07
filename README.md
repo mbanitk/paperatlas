@@ -212,11 +212,6 @@ Follow-up studies appear as separate runs. The lab API reads `~/Library/Applicat
 by default; if the runner uses a different `--evidence-dir`, set `PAPERATLAS_APPLICATION_EVIDENCE_DIR` on
 the lab API to that directory. The console does not need the apps' bearer tokens or access to their raw traces.
 
-Under **Claim experiments**, the Outcome column distinguishes the paper's reported change, our test of
-that claim, and the change against your project's default on your workload. For comparable metrics,
-“of claim” is the measured improvement divided by the paper's reported improvement, not a probability.
-The merge suggestion uses the project result and its checks, not the size of the paper's headline gain.
-
 ## Command line
 
 The CLI uses the same service layer and job queue as the console, so either can approve a gate.

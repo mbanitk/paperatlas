@@ -144,29 +144,3 @@ def test_search_endpoint(experiments):
     assert client.get("/experiments/search", params={"change": "up"}).status_code == 422
     # The plain list (used across the console) keeps its shape.
     assert isinstance(client.get("/experiments", params={"project_id": project_id}).json(), list)
-
-
-def test_outcome_context_keeps_paper_metric_separate_from_local_proxy_and_quality(experiments):
-    from sqlalchemy import select
-
-    from paperatlas.db.engine import session_scope
-    from paperatlas.db.schema import Claim, Experiment, Verdict
-
-    eid, cid = experiments["ids"]["KV cache 2-bit"]
-    with session_scope() as session:
-        claim = session.get(Claim, cid)
-        claim.primary_metric, claim.direction, claim.claimed_gain_pct = "cache footprint", "decrease", 40
-        experiment = session.get(Experiment, eid)
-        experiment.spec = {"direction": "lower_is_better", "workload": "short_chat"}
-        verdict = session.scalar(select(Verdict).where(Verdict.experiment_id == eid))
-        verdict.primary_metric = "peak_memory_gb"
-        verdict.details = {
-            "comparison": {"baseline": "project default", "workload": "paper regime"},
-            "adoption": {"verdict": "regression", "quality_ok": False, "quality_problems": ["quality dropped"]},
-        }
-    row = service.search_experiments(q="KV cache 2-bit")["items"][0]
-    context = row["outcome_context"]
-    assert (context["paper_metric"], context["metric"]) == ("cache footprint", "peak_memory_gb")
-    assert context["tested_on_default"] is False
-    assert context["quality_ok"] and context["adoption_quality_ok"] is False
-    assert context["adoption_quality_problems"] == ["quality dropped"]

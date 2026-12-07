@@ -820,12 +820,8 @@ def _stage_progress(status: str, error: Optional[str]) -> list[dict[str, str]]:
 def experiment_summary(experiment: Experiment, claim: Claim, concept: Concept, paper: Paper, verdict: Optional[Verdict]) -> dict[str, Any]:
     # The adoption check (method vs the project default on its workload) only exists when it ran separately from
     # the claim check; lists show both so a claim-check gain can't hide a regression on the default workload.
-    details = (verdict.details or {}) if verdict else {}
-    adoption = details.get("adoption")
+    adoption = (verdict.details or {}).get("adoption") if verdict else None
     adoption = adoption if isinstance(adoption, dict) else {}
-    spec = experiment.spec or {}
-    metric = verdict.primary_metric if verdict else spec.get("primary_metric")
-    comparison = details.get("comparison") or {}
     return {
         "id": experiment.id,
         "project_id": experiment.project_id,
@@ -845,24 +841,6 @@ def experiment_summary(experiment: Experiment, claim: Claim, concept: Concept, p
         "technique": claim.technique,
         "category": claim.category,
         "claimed_gain_pct": claim.claimed_gain_pct,
-        "outcome_context": {
-            "paper_metric": claim.primary_metric,
-            "paper_direction": claim.direction,
-            "paper_value": claim.claimed_value,
-            "paper_unit": claim.claimed_unit,
-            "metric": metric,
-            "direction": ((details.get("per_metric") or {}).get(metric) or {}).get("direction") or spec.get("direction"),
-            "quality_ok": verdict.quality_ok if verdict else None,
-            "adoption_quality_ok": adoption.get("quality_ok"),
-            "quality_problems": details.get("quality_problems") or [],
-            "adoption_quality_problems": adoption.get("quality_problems") or [],
-            "tested_on_default": (
-                comparison["baseline"] == "project default" and comparison["workload"] == spec.get("workload")
-                if comparison.get("baseline") and comparison.get("workload") else None
-            ),
-            "worth_adopting": details.get("worth_adopting"),
-            "success_threshold_pct": details.get("success_threshold_pct"),
-        },
         "paper_id": paper.paper_id,
         "paper_title": paper.title,
         "verdict": verdict.verdict if verdict else None,

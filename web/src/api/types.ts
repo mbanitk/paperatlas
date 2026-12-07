@@ -661,22 +661,6 @@ export interface ExperimentSummary {
   technique: string
   category: string | null
   claimed_gain_pct: number | null
-  /** Absent on older lab APIs. Paper and measured metrics can differ. */
-  outcome_context?: {
-    paper_metric: string | null
-    paper_direction: string | null
-    paper_value: number | null
-    paper_unit: string | null
-    metric: string | null
-    direction: string | null
-    quality_ok: boolean | null
-    adoption_quality_ok: boolean | null
-    quality_problems: string[]
-    adoption_quality_problems: string[]
-    tested_on_default: boolean | null
-    worth_adopting: boolean | null
-    success_threshold_pct: number | null
-  }
   paper_id: string
   paper_title: string
   verdict: VerdictName | null
