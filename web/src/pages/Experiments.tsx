@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useExperimentSearch, useProjects } from '../api/queries'
 import type { ExperimentSummary } from '../api/types'
-import { Delta, OutcomeBadge, StatusChip } from '../components/Badges'
+import { StatusChip } from '../components/Badges'
 import { FlaskIcon, RerunIcon, SparkIcon } from '../components/Icons'
 import { MiniStages } from '../components/Stepper'
 import { DataTable, type Column } from '../components/Table'
 import { InfoPopover } from '../components/Tooltip'
-import { Banner, Button, EmptyState, ErrorState, MathText, PageHeader, Pagination, RelativeTime, Skeleton, TabPanel, Tabs, cx, useDebounced } from '../components/ui'
+import { Banner, Button, EmptyState, ErrorState, MathText, PageHeader, Pagination, RelativeTime, Skeleton, TabPanel, Tabs, TONE_TEXT, cx, useDebounced } from '../components/ui'
 import {
   EMPTY_FILTERS,
   TAB_LABEL,
@@ -19,9 +19,10 @@ import {
   type ExperimentFilters,
   type ExperimentTab,
 } from '../lib/experimentFilters'
-import { formatSigned, pluralize } from '../lib/format'
+import { pluralize } from '../lib/format'
+import { experimentOutcome } from '../lib/experimentOutcome'
 import { recommendForSummary, summarizeFailure } from '../lib/protocol'
-import { GATE, MODE } from '../lib/semantics'
+import { adoptionSemantics, GATE, MODE } from '../lib/semantics'
 import { stagesForStatus } from '../lib/stages'
 import { ExperimentListFilters } from './experiment/ListFilters'
 import { StandaloneRuns } from './experiment/StandaloneRuns'
@@ -68,24 +69,15 @@ function StatusCell({ experiment }: { experiment: ExperimentSummary }) {
  * default workload, so a claim gain can't hide a regression here (docs/ux-review.md E-3).
  */
 function OutcomeCell({ experiment }: { experiment: ExperimentSummary }) {
-  if (!experiment.verdict) return <span className="text-xs text-muted">{experiment.status === 'failed' ? 'No result' : 'Not measured yet'}</span>
-  const adoption = experiment.adoption_verdict
+  const { paper, test, project, sameTest } = experimentOutcome(experiment)
   return (
-    <div className="grid grid-cols-[auto_auto_auto] items-center justify-start gap-x-1.5 gap-y-1">
-      <span className="text-xs text-muted">{adoption ? 'Claim' : 'Claim check'}</span>
-      <OutcomeBadge kind="verdict" value={experiment.verdict} short />
-      <Delta value={experiment.median_delta_pct} className="text-xs" />
-      {adoption && (
-        <>
-          <span className="text-xs text-muted">Here</span>
-          <OutcomeBadge kind="adoption" value={adoption} short />
-          <Delta value={experiment.adoption_median_delta_pct} className="text-xs" />
-        </>
-      )}
-      {typeof experiment.claimed_gain_pct === 'number' && (
-        <span className="col-span-3 text-xs text-muted">Paper reports {formatSigned(experiment.claimed_gain_pct, { digits: 0 })}</span>
-      )}
-    </div>
+    <dl className="space-y-1 text-sm leading-snug [overflow-wrap:anywhere] md:min-w-56 md:max-w-sm">
+      <div><dt className="inline text-muted">Paper: </dt><dd className="inline">{paper}</dd></div>
+      <div><dt className="inline text-muted">{sameTest ? 'Our test on your workload' : 'Our test'}: </dt>
+        <dd className="inline">{test}</dd></div>
+      {project && <div><dt className="inline font-semibold">Your workload: </dt>
+        <dd className={cx('inline', experiment.adoption_verdict && TONE_TEXT[adoptionSemantics(experiment.adoption_verdict).tone])}>{project}</dd></div>}
+    </dl>
   )
 }
 
@@ -95,26 +87,24 @@ function NextStep({ experiment }: { experiment: ExperimentSummary }) {
   const recommendation = experiment.status === 'awaiting_decision' ? recommendForSummary(experiment) : null
   return (
     <span className="relative z-[1] inline-flex flex-col items-end gap-0.5 text-right">
-      <Link to={`/experiments/${experiment.id}#gate`} className="inline-flex min-h-6 items-center text-sm font-semibold whitespace-nowrap">
-        {experiment.status === 'awaiting_decision' ? GATE.merge.label : GATE.approve_spec.label} →
-      </Link>
       {recommendation && (
-        <span className="text-xs whitespace-nowrap text-muted">
-          Suggested:{' '}
-          <span className={cx('font-semibold', recommendation.action === 'drop' ? 'text-negative-fg' : recommendation.action === 'merge' ? 'text-positive-fg' : 'text-caution-fg')}>
-            {recommendation.label.toLowerCase()}
-          </span>
+        <span className={cx('text-sm font-semibold', TONE_TEXT[recommendation.tone])}>
+          {recommendation.action === 'your_call' ? 'No clear merge case' : `Suggested: ${recommendation.label.toLowerCase()}`}
         </span>
       )}
+      <Link to={`/experiments/${experiment.id}#gate`} className="inline-flex min-h-6 items-center text-sm whitespace-nowrap">
+        {experiment.status === 'awaiting_decision' ? 'Review decision' : GATE.approve_spec.label} →
+      </Link>
     </span>
   )
 }
 
 const OUTCOME_HELP = (
   <>
-    <strong>Claim</strong>: the A/B test against the paper’s setup. Does the paper’s claim hold?
-    <br />
-    <strong>Here</strong>: the A/B test on your project’s default workload. Is it worth adopting? Shown when it ran separately.
+    <strong>Paper</strong> is the published change from its baseline. <strong>Our test</strong> is what we measured trying to reproduce it.
+    A 395% increase means 4.95 times the original value, not a 395% gain on your project.
+    When the metrics match, “of claim” compares the two gains: a 10% gain against a reported 40% is 25% of the claim.
+    <br /><strong>Your workload</strong> compares the change with your current default. Use this result and the quality checks to decide whether to merge.
   </>
 )
 
@@ -131,11 +121,10 @@ const COLUMNS: Column<ExperimentSummary>[] = [
     ),
     cardLabel: 'Outcome',
     cell: (row) => <OutcomeCell experiment={row} />,
-    nowrap: true,
     className: 'align-top',
   },
   { key: 'updated', header: 'Updated', cell: (row) => <RelativeTime iso={row.updated_at} className="text-xs text-muted" />, priority: 2, numeric: true, nowrap: true, cardSlot: 'hidden', className: 'align-top' },
-  { key: 'next', header: 'Next step', srOnlyHeader: true, cell: (row) => <NextStep experiment={row} />, align: 'right', cardSlot: 'footer', className: 'align-top' },
+  { key: 'next', header: 'Decision', cell: (row) => <NextStep experiment={row} />, align: 'right', cardSlot: 'footer', className: 'align-top' },
 ]
 
 const LIMIT = 50

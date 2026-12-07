@@ -97,6 +97,11 @@ export function edgePadding(): { top: number; right: number; bottom: number; lef
 
 /** The mandatory middleware stack for every floating element (§3.5). Exported for custom floating UI. */
 export function floatingMiddleware(arrowRef: { current: Element | null }, maxWidth = 320): Middleware[] {
+  const clipped = hide()
+  const behindBar = hide(() => ({
+    boundary: [],
+    padding: { top: cssPx('--header-h', 64), bottom: cssPx('--action-bar-h', 0) },
+  }))
   return [
     offset(8),
     flip(() => ({ padding: edgePadding(), fallbackAxisSideDirection: 'start', crossAxis: false })),
@@ -111,8 +116,11 @@ export function floatingMiddleware(arrowRef: { current: Element | null }, maxWid
       },
     })),
     arrow({ element: arrowRef, padding: 8 }),
-    // Hide when the trigger has scrolled under the sticky header (or the action bar).
-    hide(() => ({ strategy: 'referenceHidden', padding: { top: cssPx('--header-h', 64), bottom: cssPx('--action-bar-h', 0) } })),
+    // The sticky bars cover the viewport, not the top and bottom of every scrollable table.
+    { ...clipped, async fn(state) {
+      const result = await clipped.fn(state)
+      return result.data?.referenceHidden ? result : behindBar.fn(state)
+    } },
   ]
 }
 

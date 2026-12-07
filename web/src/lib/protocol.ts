@@ -561,19 +561,30 @@ export function recommendDecision(input: DecisionInput): DecisionRecommendation 
 }
 
 /**
- * Recommendation for a list row, only when the row alone settles it the same way the detail page would: a
- * separate adoption check is required (older APIs omit the field; without it the claim check would need
- * `worth_adopting` and the comparison, which rows don't carry). A claim-check regression next to a
- * worth-adopting result is left open: only the detail page knows whether that regression was a quality failure.
+ * Use the detail page's policy, but never infer a project result from an unknown comparison.
+ * Older list responses omit guardrail and comparison details.
  */
-export function recommendForSummary(summary: Pick<ExperimentSummary, 'verdict' | 'median_delta_pct' | 'claimed_gain_pct' | 'adoption_verdict' | 'adoption_median_delta_pct'>): DecisionRecommendation | null {
-  if (!summary.verdict || !summary.adoption_verdict) return null
-  if (summary.verdict === 'regression' && summary.adoption_verdict === 'worth_adopting') return null
+export function recommendForSummary(summary: Pick<ExperimentSummary, 'verdict' | 'median_delta_pct' | 'claimed_gain_pct' | 'adoption_verdict' | 'adoption_median_delta_pct' | 'outcome_context'>): DecisionRecommendation | null {
+  const c = summary.outcome_context
+  if (!summary.verdict || (!summary.adoption_verdict && c?.tested_on_default !== true)) return null
+  if (summary.verdict === 'regression' && summary.adoption_verdict === 'worth_adopting' && c?.quality_ok == null) return null
   return recommendDecision({
     verdict: summary.verdict,
     median_delta_pct: summary.median_delta_pct,
     claimed_gain_pct: summary.claimed_gain_pct,
-    details: { adoption: { verdict: summary.adoption_verdict, median_delta_pct: summary.adoption_median_delta_pct ?? null } },
+    primary_metric: c?.metric,
+    quality_ok: c?.quality_ok,
+    details: {
+      quality_problems: c?.quality_problems,
+      worth_adopting: c?.worth_adopting ?? undefined,
+      success_threshold_pct: c?.success_threshold_pct ?? undefined,
+      adoption: summary.adoption_verdict ? {
+        verdict: summary.adoption_verdict,
+        median_delta_pct: summary.adoption_median_delta_pct ?? null,
+        quality_ok: c?.adoption_quality_ok ?? undefined,
+        quality_problems: c?.adoption_quality_problems,
+      } : null,
+    },
   })
 }
 
