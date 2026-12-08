@@ -31,7 +31,7 @@ def lab(db, demo_repo, monkeypatch, tmp_path):
     orchestrator.setup_checkpointer()
     PaperStore().upsert(PaperMetadata(title="N-gram drafting", abstract="We draft tokens. " * 30, arxiv_id="2401.00001", source="arxiv"))
     llm = FakeLLM({"paper_distillation": {"paper_summary": "s", "concepts": [concept("Draft tokens using n-gram prompt lookup", value=20, unit="%")]}})
-    DistillPipeline(extractor=ClaimExtractor(llm)).run(limit=5)
+    DistillPipeline(extractor=ClaimExtractor(llm)).run(limit=5, visualize=False)
     project = register_project(demo_repo)
     match_project(project["id"], use_llm=False)
     monkeypatch.setattr(orchestrator, "build_default_llm_client", lambda: None)

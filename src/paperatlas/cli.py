@@ -416,6 +416,15 @@ def cmd_explain(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_visuals(args: argparse.Namespace) -> None:
+    from paperatlas.r2e.visuals import visualize_claims
+
+    result = visualize_claims(
+        claim_ids=args.claim or None, paper_ids=args.paper or None, force=args.force, limit=args.limit, workers=args.workers
+    )
+    print(f"drew visual explanations for {result['claims']}/{result['requested']} claims")
+
+
 def cmd_schedule(args: argparse.Namespace) -> None:
     from paperatlas.r2e.schedule import schedule, unschedule
 
@@ -689,6 +698,16 @@ def build_parser() -> argparse.ArgumentParser:
     explain.add_argument("--force", action="store_true", help="regenerate existing explainers")
     explain.add_argument("--workers", type=int, default=4)
     explain.set_defaults(func=cmd_explain)
+
+    visuals = r2e_sub.add_parser(
+        "visuals", help="draw visual explanations of claims (systems infographic + step-by-step intuition)"
+    )
+    visuals.add_argument("--claim", type=int, action="append", help="claim id (repeatable; default: claims without visuals)")
+    visuals.add_argument("--paper", action="append", help="paper id (repeatable)")
+    visuals.add_argument("--force", action="store_true", help="redraw existing visuals")
+    visuals.add_argument("--limit", type=int, default=200)
+    visuals.add_argument("--workers", type=int, default=3)
+    visuals.set_defaults(func=cmd_visuals)
 
     weekly = r2e_sub.add_parser(
         "schedule", help="weekly scan + digest, or --daily run, via launchd (prints the plist unless --install)"

@@ -246,6 +246,9 @@ class Claim(Base):
         ),
     )
     embedding = mapped_column(Vector(EMBEDDING_DIM), nullable=True)
+    # visual explanations (systems infographic + intuition scenes), r2e/visuals.py
+    visuals: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, deferred=True)
+    visuals_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()
 
 

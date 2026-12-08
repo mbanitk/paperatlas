@@ -166,6 +166,25 @@ def get_claim(claim_id: int, project_id: Optional[int] = None) -> dict[str, Any]
     return service.get_claim(claim_id, project_id)
 
 
+class VisualsRequest(BaseModel):
+    claim_ids: Optional[list[int]] = Field(None, description="Claims to draw (default: every claim without visuals)")
+    paper_ids: Optional[list[str]] = None
+    force: bool = False
+    limit: int = Field(200, ge=1, le=2000)
+
+
+@app.post("/visuals", tags=["claims"], response_model=JobQueued)
+def visuals_backfill(body: VisualsRequest = VisualsRequest()) -> JobQueued:
+    """Queue the `visuals` job: systems infographic + intuition scenes for each claim."""
+    return JobQueued(job_id=enqueue("visuals", body.model_dump()), kind="visuals")
+
+
+@app.post("/claims/{claim_id}/visuals", tags=["claims"], response_model=JobQueued)
+def visualize_claim(claim_id: int, force: bool = True) -> JobQueued:
+    payload = VisualsRequest(claim_ids=[claim_id], force=force, limit=1).model_dump()
+    return JobQueued(job_id=enqueue("visuals", payload), kind="visuals")
+
+
 @app.get("/jobs", tags=["system"])
 def get_jobs(limit: int = 50, status: Optional[str] = None) -> list[dict[str, Any]]:
     return list_jobs(limit, status)

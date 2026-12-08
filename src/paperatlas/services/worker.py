@@ -105,8 +105,22 @@ def _explain(payload: dict, job: dict) -> dict:
     )
 
 
+def _visuals(payload: dict, job: dict) -> dict:
+    from paperatlas.lab.events import reporter
+    from paperatlas.r2e.visuals import visualize_claims
+
+    return visualize_claims(
+        claim_ids=payload.get("claim_ids"),
+        paper_ids=payload.get("paper_ids"),
+        force=payload.get("force", False),
+        limit=payload.get("limit", 200),
+        report=reporter(job_id=job["id"]),
+    )
+
+
 HANDLERS: dict[str, Callable[[dict, dict], dict]] = {
     "explain": _explain,
+    "visuals": _visuals,
     "topics.refresh": _topics_refresh,
     "discover": _discover,
     "distill": _distill,

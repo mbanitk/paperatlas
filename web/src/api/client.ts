@@ -190,6 +190,8 @@ export const api = {
     claims: (params: ClaimParams = {}, signal?: AbortSignal) =>
       get<Paged<Claim>>(`/research/claims${buildQuery({ ...params })}`, signal),
     claim: (id: number, projectId?: number) => get<ClaimDetail>(`/research/claims/${id}${buildQuery({ project_id: projectId })}`),
+    /** Queue the `visuals` job for one claim (systems infographic + intuition scenes). */
+    visualizeClaim: (id: number, force = true) => post<JobQueued>(`/research/claims/${id}/visuals${buildQuery({ force })}`),
     jobs: (limit = 50, status?: string) => get<Job[]>(`/research/jobs${buildQuery({ limit, status })}`),
   },
 

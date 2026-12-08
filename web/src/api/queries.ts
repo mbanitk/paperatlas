@@ -330,6 +330,27 @@ export const useJobsOfKind = (kind: string, filter?: (payload: Record<string, un
     refetchInterval: (query) => (query.state.data?.some((job) => job.status === 'queued' || job.status === 'running') ? 3_000 : 15_000),
   })
 
+/** `visuals` jobs that cover one claim (newest first), including the one queued automatically after distill. */
+export const useClaimVisualsJobs = (claimId: number) =>
+  useQuery({
+    queryKey: ['jobs', 'visuals', claimId] as const,
+    queryFn: async () =>
+      (await api.lab.jobs(200)).filter((job) => {
+        const ids = job.payload?.claim_ids
+        return job.kind === 'visuals' && Array.isArray(ids) && ids.includes(claimId)
+      }),
+    enabled: claimId > 0,
+    refetchInterval: (query) => (query.state.data?.some((job) => job.status === 'queued' || job.status === 'running') ? 3_000 : 30_000),
+  })
+
+export const useVisualizeClaim = () => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (claimId: number) => api.research.visualizeClaim(claimId),
+    onSuccess: (_, claimId) => client.invalidateQueries({ queryKey: ['jobs', 'visuals', claimId] }),
+  })
+}
+
 // ---- mutations ----------------------------------------------------------------------
 
 function useExperimentMutation<TVars>(id: number, mutationFn: (vars: TVars) => Promise<Experiment>) {

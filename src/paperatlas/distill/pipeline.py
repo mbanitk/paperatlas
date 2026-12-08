@@ -30,6 +30,7 @@ class DistillStats:
     testable_claims: int = 0
     grouped: int = 0
     claim_ids: list[int] = field(default_factory=list)
+    visuals_job_id: Optional[int] = None
 
 
 def concept_payload(concept: DistilledConcept, source: str, embedding: Any) -> dict[str, Any]:
@@ -95,6 +96,7 @@ class DistillPipeline:
         reprocess: bool = False,
         group: bool = True,
         explain: bool = True,
+        visualize: bool = True,
     ) -> DistillStats:
         stats = DistillStats()
         distilled: list[str] = []
@@ -138,6 +140,11 @@ class DistillPipeline:
             _run_all(lambda pid: map_paper(pid, self.extractor.client, force=True), distilled, self.concurrency, "concept maps", log)
             _run_all(lambda pid: explain_paper(pid, self.extractor.client, force=True), distilled, self.concurrency, "papers", log)
         stats.testable_claims = self._count_testable(stats.claim_ids)
+        if visualize and self.extractor.client and stats.claim_ids:
+            # Drawing visuals takes an LLM call per claim, so it runs as its own job instead of here.
+            from paperatlas.lab.events import enqueue
+
+            stats.visuals_job_id = enqueue("visuals", {"claim_ids": stats.claim_ids, "limit": len(stats.claim_ids)})
         return stats
 
     @staticmethod

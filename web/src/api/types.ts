@@ -130,6 +130,53 @@ export interface ClaimExplainer {
 }
 
 export type ClaimTheme = 'speed' | 'latency' | 'throughput' | 'memory' | 'quality' | 'cost' | 'reliability'
+
+// ---- visual explanations (r2e/visuals.py) -------------------------------------------------------
+
+export type SceneVisualType = 'pipeline' | 'bars' | 'timeline' | 'grid' | 'tokens' | 'number_line'
+
+export interface SceneItem {
+  label: string
+  value: number | null
+  group: string | null
+  highlight: boolean
+  note: string | null
+}
+
+export interface SceneVisual {
+  type: SceneVisualType | string
+  caption: string
+  unit: string | null
+  items: SceneItem[]
+}
+
+export interface GlossaryEntry {
+  term: string
+  full_form: string
+  meaning: string
+}
+
+export interface ClaimVisuals {
+  version: number
+  systems: {
+    title: string
+    tagline: string
+    analogy: { software_concept: string; explanation: string }
+    panels: { heading: string; body: string; diagram: FlowDiagramData | null; callouts: string[] }[]
+    comparison: { before_label: string; after_label: string; rows: { aspect: string; before: string; after: string }[] }
+    numbers: { value: string; label: string }[]
+    takeaway: string
+  }
+  intuition: {
+    question: string
+    scenes: { title: string; narration: string; visual: SceneVisual; aha: string }[]
+    summary: string
+  }
+  surrounding: { claim_id: number; how_it_connects: string }[]
+  glossary: GlossaryEntry[]
+  generated_at?: string | null
+  model?: string | null
+}
 export type ComparisonAspect = 'hardware' | 'model' | 'runtime' | 'workload' | 'baseline' | 'draft_model' | 'batch' | 'context' | 'other'
 
 export interface PaperExplainer {
@@ -274,6 +321,8 @@ export interface Claim {
 
 export interface ClaimDetail extends Claim {
   paper_explainer?: PaperExplainer | null
+  /** Visual explanations drawn by the `visuals` job (r2e/visuals.py); null until generated. */
+  visuals?: ClaimVisuals | null
   group?: {
     id: number
     label: string

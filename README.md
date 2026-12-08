@@ -241,6 +241,24 @@ changed claims cost an LLM call).
 their branch or worktree, per iteration while the commits exist) and explains their results; add
 `--no-llm` for rule-based text, `--force` to redo. Experiments the worker is building are skipped.
 
+### Visual explanations
+
+Each claim gets two visual explanations for engineers new to ML, shown on the claim and experiment pages:
+**Systems view** (a system-design poster in the spirit of ByteByteGo: numbered steps, colour-coded boxes and
+arrows, before/after, a software-engineering analogy, a takeaway) and **Build intuition** (animated scenes in the
+spirit of 3Blue1Brown that build the idea up step by step, with play/pause/step controls). Every abbreviation is
+defined: hover or tap a dotted term, or open the **Terms** tab. Both are original illustrations generated from the
+paper, the claim card and the surrounding claims of the same paper (`src/paperatlas/r2e/visuals.py`).
+
+They're drawn by a separate `visuals` job, queued automatically after distill for the new claims (one LLM call
+per claim, plus one for any abbreviation without a built-in definition). For existing claims use **Draw visual
+explanation** on the page, or:
+
+```bash
+paperatlas r2e visuals                      # claims without visuals (testable first)
+paperatlas r2e visuals --claim 42 --force   # redraw one claim; --paper ID for a paper's claims
+```
+
 ## Target project contract
 
 A target project describes itself in a `lab.yaml` at its root: `hardware` (e.g. `cuda: false`),

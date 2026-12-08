@@ -176,6 +176,7 @@ def get_claim(claim_id: int, project_id: Optional[int] = None) -> dict[str, Any]
         data["explainer"] = _explainers_for(session, [claim_id], project_id).get(claim_id)
         data["related"] = related_for_claims([claim_id], project_id).get(claim_id)
         data["paper_explainer"] = row[2].explainer
+        data["visuals"] = row[0].visuals
         if row[0].group_id:
             group = session.get(ClaimGroup, row[0].group_id)
             siblings = session.execute(

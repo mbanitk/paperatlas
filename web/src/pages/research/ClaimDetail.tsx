@@ -6,7 +6,8 @@ import { Delta, OutcomeBadge, StatusChip } from '../../components/Badges'
 import { ClaimCardDetails } from '../../components/ClaimCard'
 import { ExplainerFootnote, GenerateClaimExplainer, ResultTiles } from '../../components/Explainers'
 import { ClaimExplain, ClaimFacts, claimSentence, ExpectedHere, PaperReports } from '../../components/ClaimStory'
-import { AlertIcon, ArrowRightIcon, BookIcon, SparkIcon } from '../../components/Icons'
+import { AlertIcon, ArrowRightIcon, BookIcon, FlowIcon, SparkIcon } from '../../components/Icons'
+import { VisualExplainer } from '../../components/VisualExplainer'
 import { AssetNeedsList } from '../../components/Assets'
 import { ConceptMapGraph } from '../../components/ConceptMap'
 import { RelatedCard } from '../../components/Related'
@@ -165,6 +166,15 @@ export default function ClaimDetailPage() {
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Card
+            title={
+              <span className="flex items-center gap-2">
+                <FlowIcon className="text-muted" /> Visual explanation
+              </span>
+            }
+          >
+            <VisualExplainer claimId={data.id} visuals={data.visuals} />
+          </Card>
           <Card
             title={
               <span className="flex items-center gap-2">

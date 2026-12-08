@@ -10,7 +10,8 @@ import { CategoryChip, CodeToken, LiveDot, MODE_INFO, ModeBadge, OutcomeBadge, S
 import { ClaimCardDetails } from '../components/ClaimCard'
 import { ConfirmDialog, Modal } from '../components/Dialog'
 import { EventTimeline } from '../components/EventTimeline'
-import { AlertIcon, BranchIcon, ClockIcon, MoreIcon, RefreshIcon, StopIcon } from '../components/Icons'
+import { AlertIcon, BranchIcon, ClockIcon, FlowIcon, MoreIcon, RefreshIcon, StopIcon } from '../components/Icons'
+import { VisualExplainer } from '../components/VisualExplainer'
 import { GenerateClaimExplainer } from '../components/Explainers'
 import { ClaimDeepDive, ClaimHeadline, ClaimOverview } from '../components/ClaimStory'
 import { RelatedStrip } from '../components/Related'
@@ -115,6 +116,23 @@ function ClaimUnderTest({ experiment, project }: { experiment: Experiment; proje
         </Disclosure>
       </div>
     </div>
+  )
+}
+
+/** The claim under test as pictures (systems view + step-by-step intuition), so the experiment is easy to follow. */
+function ExperimentVisuals({ experiment }: { experiment: Experiment }) {
+  const claim = useClaim(experiment.claim_id, experiment.project_id)
+  if (!claim.data) return null
+  return (
+    <Card
+      title={
+        <span className="flex items-center gap-2">
+          <FlowIcon className="text-muted" /> What this experiment tests, visually
+        </span>
+      }
+    >
+      <VisualExplainer claimId={experiment.claim_id} visuals={claim.data.visuals} />
+    </Card>
   )
 }
 
@@ -677,6 +695,7 @@ function ExperimentPage({ data, project, reruns, events, streamStatus }: { data:
           <div className="min-w-0 space-y-6 xl:col-span-2">
             {hasCodeChanges(data) && <CodeChangesCard experiment={data} />}
             {data.verdict_detail && <VerdictPanel experiment={data} verdict={data.verdict_detail} project={project} />}
+            <ExperimentVisuals experiment={data} />
 
             <Card
               title={`Timeline (${events.length})`}
