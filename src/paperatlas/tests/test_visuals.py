@@ -123,3 +123,13 @@ def test_visuals_are_queued_after_distill_and_use_surrounding_claims(db):
     assert result["model"] == "fake" and result["version"] == 1
     assert get_claim(first)["visuals"]["systems"]["title"] == "Draft then verify"
     assert generate_visuals(first, FakeLLM({})) == result  # cached unless forced
+
+
+def test_clean_visuals_drops_step_numbers_and_cuts_long_text_at_a_word():
+    visuals = clean_visuals(
+        {"systems": {"panels": [{"heading": "3. Fit each candidate", "body": "word " * 200, "diagram": {}, "callouts": []}]}, "intuition": {"scenes": [{"title": "Step 2: Guess", "visual": {}}]}},
+        set(),
+    )
+    panel = visuals["systems"]["panels"][0]
+    assert panel["heading"] == "Fit each candidate" and visuals["intuition"]["scenes"][0]["title"] == "Guess"
+    assert panel["body"].endswith("word…") and len(panel["body"]) <= 700

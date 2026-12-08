@@ -294,7 +294,20 @@ def _strings(value: Any) -> Iterable[str]:
 
 
 def _text(value: Any, limit: int) -> str:
-    return " ".join(str(value or "").split())[:limit]
+    """Whitespace-normalised text; cut at a word boundary with an ellipsis when longer than `limit`."""
+    text = " ".join(str(value or "").split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:")
+    return f"{cut}…"
+
+
+_STEP_NUMBER = re.compile(r"^\s*(?:step\s*)?\d+\s*[.):–-]\s*", re.IGNORECASE)
+
+
+def _heading(value: Any, limit: int) -> str:
+    """A heading without the step number the UI already draws ("3. Fit…" → "Fit…")."""
+    return _text(_STEP_NUMBER.sub("", str(value or "")), limit)
 
 
 def _number(value: Any) -> Optional[float]:
@@ -343,8 +356,8 @@ def clean_visuals(payload: dict[str, Any], sibling_ids: set[int]) -> dict[str, A
         diagram = clean_diagram(panel.get("diagram") or {})
         panels.append(
             {
-                "heading": _text(panel.get("heading"), 60),
-                "body": _text(panel.get("body"), 400),
+                "heading": _heading(panel.get("heading"), 60),
+                "body": _text(panel.get("body"), 700),
                 "diagram": diagram if diagram["nodes"] else None,
                 "callouts": [_text(c, 120) for c in (panel.get("callouts") or [])[:2] if _text(c, 120)],
             }
@@ -353,7 +366,7 @@ def clean_visuals(payload: dict[str, Any], sibling_ids: set[int]) -> dict[str, A
     intuition = payload.get("intuition") or {}
     scenes = [
         {
-            "title": _text(scene.get("title"), 60),
+            "title": _heading(scene.get("title"), 60),
             "narration": _text(scene.get("narration"), 600),
             "visual": clean_scene_visual(scene.get("visual") or {}),
             "aha": _text(scene.get("aha"), 200),

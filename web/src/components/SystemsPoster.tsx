@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import type { ClaimVisuals, DiagramNode, FlowDiagramData } from '../api/types'
 import { flowSequence } from '../lib/visuals'
 import { CheckIcon, GLYPHS, LightbulbIcon, XIcon, type GlyphName } from './Icons'
@@ -82,10 +82,11 @@ export function PosterFlow({ diagram, t }: { diagram: FlowDiagramData; t: T }) {
     <figure className="m-0 space-y-2" aria-label={diagram.title ? `${diagram.title}: ${description}` : description}>
       <div className="flex flex-wrap items-center gap-y-4 py-1">
         {steps.map((step, index) => (
-          <Fragment key={step.node.id}>
+          // The arrow stays with the box it points to, so a wrapped line starts with "→ box", never ends with "→".
+          <div key={step.node.id} className="flex items-center">
             {index > 0 && <Arrow label={step.incoming} t={t} />}
             <NodeBox node={step.node} t={t} />
-          </Fragment>
+          </div>
         ))}
       </div>
       {extras.length > 0 && (
