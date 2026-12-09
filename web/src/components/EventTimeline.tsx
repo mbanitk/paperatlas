@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import type { LabEvent } from '../api/types'
 import { humanize, roundNumbersInText, sanitizeText, truncate } from '../lib/format'
 import { summarizeFailure } from '../lib/protocol'
@@ -123,12 +123,6 @@ function Context({ event, showContext }: { event: LabEvent; showContext: boolean
         Experiment #{event.experiment_id}
       </Link>
     )
-  if (event.triage_id)
-    return (
-      <Link to={`/recommendations?triage=${event.triage_id}`} className="font-semibold">
-        Research scan #{event.triage_id}
-      </Link>
-    )
   return null
 }
 
@@ -202,7 +196,7 @@ function RawGroup({ source, events, showContext }: { source: RawSource; events: 
  */
 export function EventTimeline({ events, showContext = false, emptyText = 'No events yet.', dense = false }: {
   events: LabEvent[]
-  /** Show links to the experiment / triage the event belongs to (global feed). */
+  /** Show links to the experiment the event belongs to (global feed). */
   showContext?: boolean
   emptyText?: string
   dense?: boolean

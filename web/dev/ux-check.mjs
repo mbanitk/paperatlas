@@ -48,27 +48,26 @@ const opt = (name, fallback) => {
 
 const DEFAULT_ROUTES = [
   '/',
-  '/recommendations',
-  '/experiments',
-  '/experiments/1',
-  '/experiments/2',
-  '/experiments/3',
-  '/experiments/4',
-  '/experiments/5',
-  '/experiments/6',
-  '/experiments/7',
-  '/experiments/8',
-  '/experiments/9',
-  '/research/topics',
-  '/research/topics/decoding',
-  '/research/papers',
-  '/research/papers/arxiv:2606.24033',
-  '/research/papers/arxiv:2611.27561',
-  '/research/claims',
-  '/research/claims/168',
-  '/research/claims/544',
-  '/projects',
-  '/system',
+  '/p/1/recommendations',
+  '/p/1/experiments',
+  '/p/1/experiments/1',
+  '/p/1/experiments/2',
+  '/p/1/experiments/3',
+  '/p/1/experiments/4',
+  '/p/1/experiments/5',
+  '/p/1/experiments/6',
+  '/p/1/experiments/7',
+  '/p/1/experiments/8',
+  '/p/1/experiments/9',
+  '/p/1/research/topics',
+  '/p/1/research/topics/decoding',
+  '/p/1/research/papers',
+  '/p/1/research/papers/arxiv:2606.24033',
+  '/p/1/research/papers/arxiv:2611.27561',
+  '/p/1/research/claims',
+  '/p/1/research/claims/168',
+  '/p/1/research/claims/544',
+  '/p/1/settings',
   '/does-not-exist',
   '/__ux',
   '/__ux?toast=1',
@@ -647,8 +646,10 @@ async function checkToastAndBar(page) {
   })
 }
 
+// Project workspaces (/p/:id/…) have three tabs; the landing page and dev pages have none.
 async function checkNav(page) {
   const issues = []
+  if (!/^\/p\/\d+/.test(new URL(page.url()).pathname)) return issues
   const count = async () =>
     page.evaluate(() => {
       const links = Array.from(document.querySelectorAll('header nav a[href]')).filter((a) => {
@@ -658,7 +659,7 @@ async function checkNav(page) {
       return new Set(links.map((a) => a.getAttribute('href').split('?')[0])).size
     })
   let reachable = await count()
-  if (reachable < 6) {
+  if (reachable < 3) {
     const menu = page.locator('header button[aria-controls]').first()
     if (await menu.isVisible().catch(() => false)) {
       await menu.click()
@@ -667,7 +668,7 @@ async function checkNav(page) {
       await page.keyboard.press('Escape')
     }
   }
-  if (reachable < 6) issues.push({ problem: `only ${reachable} of 6 main destinations reachable` })
+  if (reachable < 3) issues.push({ problem: `only ${reachable} of 3 workspace tabs reachable` })
   return issues
 }
 

@@ -9,22 +9,6 @@ import { fitScale, useElementWidth } from '../lib/useElementWidth'
 import { ArrowRightIcon, GLYPHS, type GlyphName } from './Icons'
 import { floatingMiddleware, useExclusiveOpen } from './Tooltip'
 import { cx } from './ui'
-
-/**
- * Per-kind label, kept for compatibility. Kinds are told apart by their glyph and shape (decisions are
- * hexagons, inputs/outputs pills), not by colour: colour in a diagram means only "what the technique adds or
- * changes" (info blue), so it can't be mistaken for an outcome (docs/ux-review.md §2.5).
- */
-export const KIND_COLORS: Record<string, { fill: string; stroke: string; label: string }> = {
-  input: { fill: '#ffffff', stroke: '#8c959f', label: 'input' },
-  model: { fill: '#ffffff', stroke: '#8c959f', label: 'model' },
-  step: { fill: '#ffffff', stroke: '#8c959f', label: 'step' },
-  decision: { fill: '#ffffff', stroke: '#8c959f', label: 'decision' },
-  memory: { fill: '#ffffff', stroke: '#8c959f', label: 'memory / cache' },
-  output: { fill: '#ffffff', stroke: '#8c959f', label: 'output' },
-  hardware: { fill: '#ffffff', stroke: '#8c959f', label: 'hardware' },
-  data: { fill: '#ffffff', stroke: '#8c959f', label: 'data' },
-}
 const KIND_GLYPH: Record<string, GlyphName> = {
   input: 'input',
   model: 'cube',
@@ -629,9 +613,4 @@ export function FlowComparisonDiagram({ before, after, techniqueLabel, className
       {tooltip.tooltip}
     </figure>
   )
-}
-
-/** Labels of the nodes a technique adds or changes ("Adds: Draft block · Confidence gate"). */
-export function changedNodes(diagram: FlowDiagramData | null | undefined): string[] {
-  return (diagram?.nodes ?? []).filter((node) => node?.highlight && node.label).map((node) => node.label)
 }

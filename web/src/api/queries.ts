@@ -17,19 +17,16 @@ import type {
   SpecDecisionBody,
   Topic,
   TopicExplainer,
-  TriageOptions,
 } from './types'
 import { isActiveStatus } from '../lib/stages'
 
 export const keys = {
   services: ['services'] as const,
-  stats: ['stats'] as const,
+  stats: (projectId?: number) => ['stats', projectId ?? 'all'] as const,
   projects: ['projects'] as const,
   project: (id: number) => ['projects', id] as const,
   recommendations: (projectId: number, params: RecommendationParams) => ['recommendations', projectId, params] as const,
   assets: (projectId: number) => ['recommendations', projectId, 'assets'] as const,
-  triageList: (projectId?: number) => ['triage', 'list', projectId ?? 'all'] as const,
-  triage: (id: number) => ['triage', id] as const,
   experiments: (params: { project_id?: number; status?: string }) => ['experiments', params] as const,
   experimentSearch: (params: ExperimentSearchParams) => ['experiments', 'search', params] as const,
   experiment: (id: number) => ['experiment', id] as const,
@@ -38,7 +35,7 @@ export const keys = {
     ['experiment', id, 'changes', iteration ?? 'measured', patch, version] as const,
   activity: (limit: number) => ['activity', limit] as const,
   jobs: (limit: number, status?: string) => ['jobs', limit, status ?? 'all'] as const,
-  topics: (archived: boolean) => ['topics', archived] as const,
+  topics: (archived: boolean, projectId?: number) => ['topics', archived, projectId ?? 'all'] as const,
   topic: (slug: string) => ['topic', slug] as const,
   seeds: ['seeds'] as const,
   categories: ['categories'] as const,
@@ -51,8 +48,8 @@ export const keys = {
 export const useServices = () =>
   useQuery({ queryKey: keys.services, queryFn: ({ signal }) => api.services(signal), refetchInterval: 15_000, retry: 0 })
 
-export const useStats = () =>
-  useQuery({ queryKey: keys.stats, queryFn: ({ signal }) => api.research.stats(signal), refetchInterval: 30_000 })
+export const useStats = (projectId?: number) =>
+  useQuery({ queryKey: keys.stats(projectId), queryFn: ({ signal }) => api.research.stats(projectId, signal), refetchInterval: 30_000 })
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.lab.projects, staleTime: 60_000 })
 
@@ -66,7 +63,7 @@ export const useRegisterProject = () => {
     onSuccess: (project) => {
       client.setQueryData(keys.project(project.id), project)
       client.invalidateQueries({ queryKey: keys.projects })
-      client.invalidateQueries({ queryKey: keys.stats })
+      client.invalidateQueries({ queryKey: ['stats'] })
     },
   })
 }
@@ -131,11 +128,6 @@ export const useRecommendations = (projectId: number | undefined, params: Recomm
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === (projectId ?? 0) ? previous : undefined),
   })
 
-export const useTriageList = (projectId?: number) =>
-  useQuery({ queryKey: keys.triageList(projectId), queryFn: () => api.lab.triageList(projectId), refetchInterval: 30_000 })
-
-export const useTriage = (id: number | undefined) =>
-  useQuery({ queryKey: keys.triage(id ?? 0), queryFn: () => api.lab.triage(id!), enabled: !!id })
 
 export const useExperiments = (params: { project_id?: number; status?: string }) =>
   useQuery({
@@ -165,20 +157,6 @@ export const useExperiment = (id: number) =>
     },
   })
 
-export const useApplicationRuns = (project: number | undefined, offset: number, limit: number) =>
-  useQuery({
-    queryKey: ['application-runs', project ?? 'all', offset, limit],
-    queryFn: ({ signal }) => api.lab.applicationRuns(project, offset, limit, signal),
-    refetchInterval: 30_000,
-  })
-
-export const useApplicationRun = (id: string, key: string) =>
-  useQuery({
-    queryKey: ['application-run', id, key],
-    queryFn: ({ signal }) => api.lab.applicationRun(id, key, signal),
-    refetchInterval: (query) => query.state.data?.status === 'submitted' ? 15_000 : false,
-  })
-
 export const useExperimentLog = (id: number, enabled = true) =>
   useQuery({ queryKey: keys.experimentLog(id), queryFn: () => api.lab.log(id), enabled })
 
@@ -204,12 +182,8 @@ export const useActivity = (limit = 50) =>
     staleTime: Infinity,
     refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
   })
-
-export const useJobs = (limit = 100, status?: string) =>
-  useQuery({ queryKey: keys.jobs(limit, status), queryFn: () => api.lab.jobs(limit, status), refetchInterval: 15_000 })
-
-export const useTopics = (archived = false) =>
-  useQuery({ queryKey: keys.topics(archived), queryFn: () => api.research.topics(archived), staleTime: 60_000 })
+export const useTopics = (archived = false, projectId?: number) =>
+  useQuery({ queryKey: keys.topics(archived, projectId), queryFn: () => api.research.topics(archived, projectId), staleTime: 60_000 })
 
 export const useSeeds = () => useQuery({ queryKey: keys.seeds, queryFn: api.research.seeds, staleTime: Infinity })
 
@@ -313,23 +287,6 @@ export const useGenerateConceptMap = () => {
     },
   })
 }
-
-export const useExplainBackfill = () => {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { project_id?: number | null; claims_top?: number }) => api.research.explainBackfill(body),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['jobs'] }),
-  })
-}
-
-/** Most recent jobs of one kind (newest first); polls quickly while one is queued or running. */
-export const useJobsOfKind = (kind: string, filter?: (payload: Record<string, unknown>) => boolean) =>
-  useQuery({
-    queryKey: ['jobs', 'kind', kind] as const,
-    queryFn: async () => (await api.lab.jobs(200)).filter((job) => job.kind === kind && (!filter || filter(job.payload ?? {}))),
-    refetchInterval: (query) => (query.state.data?.some((job) => job.status === 'queued' || job.status === 'running') ? 3_000 : 15_000),
-  })
-
 // ---- mutations ----------------------------------------------------------------------
 
 function useExperimentMutation<TVars>(id: number, mutationFn: (vars: TVars) => Promise<Experiment>) {
@@ -344,7 +301,7 @@ function useExperimentMutation<TVars>(id: number, mutationFn: (vars: TVars) => P
       client.setQueryData(keys.experiment(experiment.id), experiment)
       client.invalidateQueries({ queryKey: keys.experiment(experiment.id), exact: true })
       client.invalidateQueries({ queryKey: ['experiments'] })
-      client.invalidateQueries({ queryKey: keys.stats })
+      client.invalidateQueries({ queryKey: ['stats'] })
       client.invalidateQueries({ queryKey: ['jobs'] })
       client.invalidateQueries({ queryKey: ['recommendations'] })
     },
@@ -371,7 +328,7 @@ export const useRerunExperiment = (id: number) => {
       client.setQueryData(keys.experiment(experiment.id), experiment)
       client.invalidateQueries({ queryKey: keys.experiment(id), exact: true })
       client.invalidateQueries({ queryKey: ['experiments'] })
-      client.invalidateQueries({ queryKey: keys.stats })
+      client.invalidateQueries({ queryKey: ['stats'] })
       client.invalidateQueries({ queryKey: ['jobs'] })
       client.invalidateQueries({ queryKey: ['recommendations'] })
     },
@@ -394,20 +351,7 @@ export const useCreateExperiments = () => {
       for (const experiment of experiments) client.setQueryData(keys.experiment(experiment.id), experiment)
       client.invalidateQueries({ queryKey: ['experiments'] })
       client.invalidateQueries({ queryKey: ['recommendations'] })
-      client.invalidateQueries({ queryKey: ['triage'] })
-      client.invalidateQueries({ queryKey: keys.stats })
-    },
-  })
-}
-
-export const useStartTriage = (projectId: number | undefined) => {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (options: TriageOptions) => api.lab.startTriage(projectId!, options),
-    onSuccess: (triage) => {
-      client.setQueryData(keys.triage(triage.id), triage)
-      client.invalidateQueries({ queryKey: ['triage'] })
-      client.invalidateQueries({ queryKey: ['jobs'] })
+      client.invalidateQueries({ queryKey: ['stats'] })
     },
   })
 }
@@ -418,7 +362,7 @@ export const useQueueJob = <TVars,>(mutationFn: (vars: TVars) => Promise<{ job_i
     mutationFn,
     onSuccess: () => {
       client.invalidateQueries({ queryKey: ['jobs'] })
-      client.invalidateQueries({ queryKey: keys.stats })
+      client.invalidateQueries({ queryKey: ['stats'] })
     },
   })
 }

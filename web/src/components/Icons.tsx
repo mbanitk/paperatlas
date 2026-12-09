@@ -149,16 +149,6 @@ export const PulseIcon = (p: IconProps) => (
     <path d="M1.5 8h3l1.5-4 3 8 1.5-4h4" />
   </Svg>
 )
-export const CircleIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="8" cy="8" r="5.5" />
-  </Svg>
-)
-export const DotFillIcon = (p: IconProps) => (
-  <Svg {...p}>
-    <circle cx="8" cy="8" r="3.5" fill="currentColor" stroke="none" />
-  </Svg>
-)
 export const MinusIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 8h8" />
@@ -393,25 +383,9 @@ export const GLYPHS = {
 } satisfies Record<string, ReactNode>
 
 export type GlyphName = keyof typeof GLYPHS
-
-export const SpeedIcon = glyph(GLYPHS.speed)
-export const LatencyIcon = glyph(GLYPHS.latency)
-export const ThroughputIcon = glyph(GLYPHS.throughput)
-export const MemoryIcon = glyph(GLYPHS.memory)
-export const QualityIcon = glyph(GLYPHS.quality)
-export const CostIcon = glyph(GLYPHS.cost)
-export const ReliabilityIcon = glyph(GLYPHS.reliability)
-export const LightbulbIcon = glyph(GLYPHS.lightbulb)
-export const ChipIcon = glyph(GLYPHS.chip)
-export const CubeIcon = glyph(GLYPHS.cube)
 export const ArrowUpIcon = glyph(GLYPHS.arrowUp)
 export const ArrowDownIcon = glyph(GLYPHS.arrowDown)
 export const ArrowRightIcon = glyph(GLYPHS.arrowRight)
-export const ChecklistIcon = glyph(GLYPHS.checklist)
-export const CompareIcon = glyph(GLYPHS.compare)
-export const FlowIcon = glyph(GLYPHS.flow)
-export const HashIcon = glyph(GLYPHS.hash)
-export const StarIcon = glyph(GLYPHS.star)
 export const RerunIcon = glyph(GLYPHS.rerun)
 export const CodeIcon = glyph(GLYPHS.code)
 export const ApproxIcon = glyph(GLYPHS.approx)

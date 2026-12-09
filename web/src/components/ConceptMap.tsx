@@ -1,16 +1,13 @@
 import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { useGenerateConceptMap } from '../api/queries'
 import type { ConceptBundle, ConceptMap as ConceptMapData, ConceptNode } from '../api/types'
 import { formatMath } from '../lib/format'
-import { CONCEPT_TEXT, layoutConceptMap, neighbours, readingPathParts, relationInfo, roleLabel, shortEffect, shortName, type PlacedConcept } from '../lib/conceptMap'
+import { CONCEPT_TEXT, layoutConceptMap, neighbours, relationInfo, roleLabel, shortEffect, shortName, type PlacedConcept } from '../lib/conceptMap'
 import { MIN_DIAGRAM_SCALE } from '../lib/textMeasure'
 import { fitScale, useElementWidth } from '../lib/useElementWidth'
-import { ConfirmDialog } from './Dialog'
 import { DiagramFrame, useSvgTooltip } from './FlowDiagram'
-import { BookIcon, CheckIcon, GraphIcon, ListIcon, PaperIcon, SparkIcon } from './Icons'
-import { useToast } from './Toast'
+import { CheckIcon, GraphIcon, ListIcon, PaperIcon } from './Icons'
 import { Tooltip } from './Tooltip'
-import { Button, Card, cx, errorMessage, InlineError } from './ui'
+import { Button, cx } from './ui'
 
 /**
  * Node look per role: foundation muted, core accent, extension/optimization lighter, evaluation outlined,
@@ -558,110 +555,5 @@ function BundleRow({ bundle, active, onActivate, onDeactivate }: { bundle: Conce
       </div>
       {bundle.effect && <p className="mt-0.5 text-xs text-muted">{bundle.effect}</p>}
     </li>
-  )
-}
-
-/** The paper's suggested reading path, with concept references shown as reading-order badges. */
-export function ConceptReadingPath({ map }: { map: Pick<ConceptMapData, 'reading_path' | 'nodes'> }) {
-  if (!map.reading_path) return null
-  return (
-    <p className="flex gap-2 text-sm text-fg">
-      <BookIcon size={15} className="mt-0.5 shrink-0 text-muted" />
-      <span>
-        <span className="font-medium">Reading path:</span>{' '}
-        {readingPathParts(map.reading_path, map.nodes).map((part, index) =>
-          typeof part === 'string' ? <span key={index}>{part}</span> : <NamedBadge key={index} node={part.node} className="align-[-4px]" />,
-        )}
-      </span>
-    </p>
-  )
-}
-
-/** "Concept map" card for the paper page (generate / regenerate via the research API). */
-export function ConceptMapCard({
-  paperId,
-  map,
-  onSelect,
-  actions,
-  hideRegenerate = false,
-}: {
-  paperId: string
-  map: ConceptMapData | null | undefined
-  onSelect?: (node: ConceptNode) => void
-  /** Extra header actions (e.g. a page's own "⋯" menu). */
-  actions?: ReactNode
-  /** Hide the built-in "Regenerate" action (when the page offers it elsewhere). */
-  hideRegenerate?: boolean
-}) {
-  const generate = useGenerateConceptMap()
-  const toast = useToast()
-  const [confirming, setConfirming] = useState(false)
-  if (!map || map.nodes.length < 2) return null
-  const run = () =>
-    generate.mutate(paperId, {
-      onSuccess: () => {
-        setConfirming(false)
-        toast.success('Concept map ready')
-      },
-      onError: (error) => toast.error(errorMessage(error)),
-    })
-  const title = (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      <SparkIcon className="text-accent" /> Concept map
-      <span className="text-xs font-normal text-muted">{map.nodes.length} concepts, in the order the paper explains them</span>
-    </span>
-  )
-  if (!map.generated)
-    return (
-      <Card title={title} id="concept-map" actions={actions}>
-        <div className="space-y-2 text-sm">
-          <p className="text-muted">
-            These concepts are not isolated: some need others first, some only reach the paper’s headline result together. Map how they connect to see what to
-            implement first.
-          </p>
-          <Button size="sm" variant="outline" icon={<SparkIcon size={14} />} loading={generate.isPending} onClick={run}>
-            {generate.isPending ? 'Mapping concepts… (about 20 s)' : 'Map how these concepts connect'}
-          </Button>
-          {generate.error ? <InlineError error={generate.error} /> : null}
-        </div>
-      </Card>
-    )
-  return (
-    <Card
-      title={title}
-      id="concept-map"
-      actions={
-        actions || !hideRegenerate ? (
-          <>
-            {actions}
-            {!hideRegenerate && (
-              <Button size="sm" variant="invisible" loading={generate.isPending} onClick={() => setConfirming(true)}>
-                {generate.isPending ? 'Mapping… (about 20 s)' : 'Regenerate…'}
-              </Button>
-            )}
-          </>
-        ) : undefined
-      }
-    >
-      <div className="space-y-3">
-        <ConceptReadingPath map={map} />
-        {generate.error ? <InlineError error={generate.error} /> : null}
-        <ConceptMapGraph map={map} onSelect={onSelect} />
-      </div>
-      {!hideRegenerate && (
-        <ConfirmDialog
-          open={confirming}
-          onClose={() => setConfirming(false)}
-          onConfirm={run}
-          title="Map the concepts again?"
-          confirmLabel="Map again"
-          loading={generate.isPending}
-          error={generate.error}
-          cost="Asks the model again · about 20 seconds"
-        >
-          <p>Replaces the current concept map for this paper.</p>
-        </ConfirmDialog>
-      )}
-    </Card>
   )
 }

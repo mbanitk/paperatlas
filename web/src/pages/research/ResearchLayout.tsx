@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation, useProjectId } from '../../lib/router'
 import { useStats } from '../../api/queries'
 import { PageHeader, Skeleton, cx } from '../../components/ui'
 import { formatNumber } from '../../lib/format'
@@ -16,13 +16,13 @@ const OWN_HEADER = /^\/research\/(topics|papers)\/.+/
 export default function ResearchLayout() {
   const { pathname } = useLocation()
   const detail = OWN_HEADER.test(pathname)
-  const stats = useStats()
+  const stats = useStats(useProjectId())
   return (
     // Any research page that renders its own breadcrumb (e.g. a claim page) hides the section header too.
     <div className="group/research">
       {!detail && (
         <div className="group-has-[nav[aria-label=Breadcrumb]]/research:hidden">
-          <PageHeader title="Research" description="What’s trending in your seed areas, the papers behind it, and the claims worth testing on your hardware." />
+          <PageHeader title="Research" />
           <nav aria-label="Research sections" className="-mt-2 mb-6 flex overflow-x-auto border-b border-line">
             {TABS.map((tab) => {
               const count = stats.data?.[tab.count]

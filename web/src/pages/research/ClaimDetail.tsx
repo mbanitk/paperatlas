@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useProjectId } from '../../lib/router'
 import { encodePaperId } from '../../api/client'
 import { useClaim, useExperiment, useExperiments, usePaper, useProjects } from '../../api/queries'
 import type { ClaimDetail, Experiment, Project } from '../../api/types'
@@ -104,8 +104,9 @@ function Answer({ claim, latest, project }: { claim: ClaimDetail; latest: Experi
 
 export default function ClaimDetailPage() {
   const id = Number(useParams().id)
+  const projectId = useProjectId()
   const projects = useProjects()
-  const project = projects.data?.[0]
+  const project = projects.data?.find((item) => item.id === projectId)
   const claim = useClaim(id, project?.id)
   const navigate = useNavigate()
   const paperDetail = usePaper(claim.data?.related?.has_map ? claim.data.paper_id : '')

@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import { ApiError } from '../api/client'
 import { formatDateTime, parseMath, relativeTime } from '../lib/format'
 import { REGISTER, semanticTone, type Register, type Tone } from '../lib/semantics'

@@ -16,7 +16,7 @@ import {
   type Placement,
 } from '@floating-ui/react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import { useTopics } from '../api/queries'
 import type { Claim, ExperimentSummary, PaperExplainer, Prediction, Topic, TopicInsights } from '../api/types'
 import { formatAcronyms, formatNumber, formatRange, humanize, humanizeMetric, MISSING, pluralize, sanitizeText } from '../lib/format'
@@ -118,23 +118,6 @@ export function SourceMix({ sources, compact = false }: { sources: TopicInsights
 }
 
 const categoryLabel = (category: string) => sentenceCase(formatAcronyms(humanize(category)))
-
-/** Claim categories as neutral tags with their counts (at most `max` visible, then "+N"). */
-export function CategoryCounts({ categories, max = 3 }: { categories: TopicInsights['claim_categories'] | undefined; max?: number }) {
-  if (!categories?.length) return null
-  return (
-    <ChipRow
-      max={max}
-      label="More claim categories"
-      items={categories.map((item) => (
-        <Tag key={item.category} maxCh={30}>
-          <Truncate className="min-w-0">{categoryLabel(item.category)}</Truncate>
-          <span className="font-semibold text-fg tabular-nums">{item.claims}</span>
-        </Tag>
-      ))}
-    />
-  )
-}
 
 /** Claim cards per category: testable (solid) and the rest (light), with the counts in words. */
 export function CategoryBars({ categories, max: limit = 6 }: { categories: TopicInsights['claim_categories'] | undefined; max?: number }) {
@@ -328,26 +311,6 @@ export function KeyResults({ results, max = 4, className }: { results: PaperExpl
         </li>
       ))}
     </ul>
-  )
-}
-
-/** The headline result of a paper (its first key result) in the reference register: "Paper reports 2.63×". */
-export function HeadlineResult({ results, more, className }: { results: PaperExplainer['key_results']; more?: ReactNode; className?: string }) {
-  const first = results?.[0]
-  if (!first) return null
-  return (
-    <AnswerBlock
-      register="claimed"
-      size="md"
-      className={className}
-      value={formatResultValue(first.value) || MISSING.value}
-      confidence={
-        <>
-          <span className="text-fg">{sanitizeText(first.label)}</span>
-          {more && <span className="block">{more}</span>}
-        </>
-      }
-    />
   )
 }
 

@@ -145,10 +145,3 @@ export function wrapText(text: string, maxWidth: number, options: WrapOptions = 
   const width = Math.max(0, ...lines.map((line) => measureText(line, size, weight)))
   return { lines, width, truncated }
 }
-
-/** Testing hook: forget the cached canvas so the fallback table is used. */
-export function resetTextMeasure(): void {
-  context = undefined
-  family = undefined
-  cache.clear()
-}

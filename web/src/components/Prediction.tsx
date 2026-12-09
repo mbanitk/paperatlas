@@ -83,21 +83,6 @@ export function PredictionDetails({ prediction, className }: { prediction: Predi
   )
 }
 
-/** "Expected here" + likelihood badge + range, with the reasons behind "Why this estimate?". */
-export function PredictionRow({ prediction, className }: { prediction: Prediction | null | undefined; className?: string }) {
-  if (!prediction) return null
-  const range = predictedRange(prediction)
-  const metric = expectedMetricLabel(prediction.metric)
-  return (
-    <div className={cx('flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted', className)}>
-      <span className="font-medium">Expected here</span>
-      <OutcomeBadge kind="likelihood" value={prediction.likelihood} detail={range ? `${range}${metric ? ` ${metric}` : ''}` : undefined} />
-      {!range && <span>{MISSING.estimate}</span>}
-      <PredictionWhy prediction={prediction} />
-    </div>
-  )
-}
-
 /** Gate 2 / Gate 3 box (predicted register, dashed): the expected range on this engine next to what the paper reports. */
 export function PredictionPanel({ prediction, claimed, measured, className }: {
   prediction: Prediction | null | undefined

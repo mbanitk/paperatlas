@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation } from '../lib/router'
 import { EmptyState } from '../components/ui'
 
 export default function NotFound() {
@@ -8,12 +8,7 @@ export default function NotFound() {
       title="Page not found"
       action={
         <Link to="/" className="inline-flex h-8 items-center rounded-md border border-line bg-canvas-subtle px-3 text-sm font-medium text-fg hover:bg-canvas-inset hover:no-underline">
-          Go to the overview
-        </Link>
-      }
-      secondaryAction={
-        <Link to="/experiments?tab=needs_you" className="text-sm">
-          See what needs you
+          Go to projects
         </Link>
       }
     >

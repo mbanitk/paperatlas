@@ -1,22 +1,47 @@
 import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { useServices, useStats } from '../api/queries'
-import { LiveDot } from './Badges'
+import { Link, NavLink, Outlet, useLocation, useNavigate, useProjectId } from '../lib/router'
+import { useProjects, useServices, useStats } from '../api/queries'
 import { AlertIcon, GateIcon, MenuIcon, XIcon } from './Icons'
-import { useLiveEvents } from './LiveEvents'
 import { Counter, cx, Loading } from './ui'
 
 const NAV = [
-  { to: '/', label: 'Overview', end: true },
-  { to: '/recommendations', label: 'Recommendations' },
-  { to: '/experiments', label: 'Experiments' },
-  { to: '/research', label: 'Research' },
-  { to: '/projects', label: 'Projects' },
-  { to: '/system', label: 'System' },
+  { to: '/recommendations', label: 'Recommendations', end: false },
+  { to: '/experiments', label: 'Experiments', end: false },
+  { to: '/research', label: 'Research', end: false },
 ]
 
 function currentSection(pathname: string) {
-  return NAV.find((item) => (item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)))
+  const path = pathname.replace(/^\/p\/[^/]+/, '')
+  if (path === '/settings') return { label: 'Settings' }
+  return NAV.find((item) => path === item.to || path.startsWith(`${item.to}/`))
+}
+
+/** Which research workspace you're in; switching keeps the section (Recommendations, Experiments, …). */
+function ProjectSwitcher({ projectId }: { projectId: number }) {
+  const projects = useProjects()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const section = location.pathname.split('/')[3] ?? 'recommendations'
+  return (
+    <>
+      <label htmlFor="project-switcher" className="sr-only">
+        Project
+      </label>
+      <select
+        id="project-switcher"
+        className="input h-8 w-auto max-w-36 min-w-0 shrink py-0 text-sm font-semibold sm:max-w-44 md:max-w-56"
+        value={projectId}
+        onChange={(event) => navigate(event.target.value ? `/p/${event.target.value}/${section}` : '/')}
+      >
+        {projects.data?.map((project) => (
+          <option key={project.id} value={project.id}>
+            {project.name}
+          </option>
+        ))}
+        <option value="">All projects…</option>
+      </select>
+    </>
+  )
 }
 
 function ServicesBanner() {
@@ -81,10 +106,10 @@ function navClass(isActive: boolean, compact = false) {
 }
 
 export default function Layout() {
-  const stats = useStats()
-  const live = useLiveEvents()
+  const projectId = useProjectId()
+  const stats = useStats(projectId)
   const location = useLocation()
-  const awaiting = stats.data?.awaiting_you ?? 0
+  const awaiting = projectId ? (stats.data?.awaiting_you ?? 0) : 0
   const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -118,7 +143,7 @@ export default function Layout() {
 
   useEffect(() => {
     if (!menuOpen) return
-    menuRef.current?.querySelector<HTMLElement>('a')?.focus()
+    Array.from(menuRef.current?.querySelectorAll<HTMLElement>('a') ?? []).find((link) => link.getClientRects().length > 0)?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false)
@@ -154,45 +179,48 @@ export default function Layout() {
       </a>
       <header ref={headerRef} className="sticky top-0 z-(--z-header) border-b border-line bg-canvas/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 sm:px-6 md:gap-4">
-          <NavLink to="/" className="flex shrink-0 items-center gap-2 py-3 text-fg hover:no-underline" aria-label="PaperAtlas home">
+          <NavLink to="/" end className="flex shrink-0 items-center gap-2 py-3 text-fg hover:no-underline" aria-label="PaperAtlas home">
             <img src="/favicon.svg" alt="" className="size-7" />
             <span className="hidden leading-tight lg:block">
               <span className="block text-sm font-semibold">PaperAtlas</span>
-              <span className="block text-xs text-muted">Research → Experiment</span>
             </span>
           </NavLink>
 
-          {/* Compact header below 768px: current section, "Needs you", and a menu with every section. */}
-          <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-fg">{section?.label ?? 'PaperAtlas'}</span>
-            <NeedsYouPill count={awaiting} />
-            <button
-              ref={menuButtonRef}
-              type="button"
-              aria-expanded={menuOpen}
-              aria-controls={menuId}
-              onClick={() => setMenuOpen((value) => !value)}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-line bg-canvas px-2.5 text-sm font-medium text-fg hover:bg-canvas-subtle"
-            >
-              {menuOpen ? <XIcon size={16} /> : <MenuIcon size={16} />}
-              Menu
-            </button>
-          </div>
-
-          <nav aria-label="Main" className="-mb-px hidden flex-1 gap-1 md:flex">
-            {NAV.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navClass(isActive)}>
-                {item.label}
-                {counter(item.to)}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="hidden shrink-0 md:block">
-            <LiveDot status={live.status} />
-          </div>
+          {projectId ? (
+            <>
+              <ProjectSwitcher projectId={projectId} />
+              {/* Compact header below 768px: current section, "Needs you", and a menu with the sections. */}
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-2 md:hidden">
+                <span className="sr-only">{section?.label}</span>
+                <NeedsYouPill count={awaiting} />
+              </div>
+              <nav aria-label="Main" className="-mb-px hidden flex-1 gap-1 md:flex">
+                {NAV.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => navClass(isActive)}>
+                    {item.label}
+                    {counter(item.to)}
+                  </NavLink>
+                ))}
+              </nav>
+              <button
+                ref={menuButtonRef}
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls={menuId}
+                onClick={() => setMenuOpen((value) => !value)}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-line bg-canvas px-2.5 text-sm font-medium text-fg hover:bg-canvas-subtle md:hidden"
+              >
+                {menuOpen ? <XIcon size={16} /> : <MenuIcon size={16} />}
+                <span className="sr-only sm:not-sr-only">{section?.label ?? 'Menu'}</span>
+                <span className="sm:hidden">Menu</span>
+              </button>
+            </>
+          ) : (
+            <span className="flex-1 py-4 text-sm font-semibold text-fg lg:hidden">PaperAtlas</span>
+          )}
         </div>
 
-        {menuOpen && (
+        {menuOpen && projectId && (
           <div ref={menuRef} id={menuId} className="border-t border-line-muted bg-canvas shadow-lg md:hidden">
             <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-col gap-0.5 px-2 py-2 sm:px-4">
               {NAV.map((item) => (
@@ -201,25 +229,24 @@ export default function Layout() {
                   {counter(item.to)}
                 </NavLink>
               ))}
-              <div className="px-3 pt-2 pb-1">
-                <LiveDot status={live.status} />
-              </div>
+              <NavLink to="/" end className={({ isActive }) => navClass(isActive, true)}>
+                All projects
+              </NavLink>
             </nav>
           </div>
         )}
       </header>
       <ServicesBanner />
-      <main id="main" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-6 outline-none sm:px-6">
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto max-w-7xl px-4 py-6 outline-none sm:px-6"
+        style={{ paddingBottom: 'calc(2rem + var(--action-bar-h))' }}
+      >
         <Suspense fallback={<Loading />}>
           <Outlet />
         </Suspense>
       </main>
-      <footer className="mx-auto max-w-7xl px-4 text-xs text-muted sm:px-6" style={{ paddingBottom: 'calc(2rem + var(--action-bar-h))' }}>
-        PaperAtlas · live data ·{' '}
-        <Link to="/system" className="text-muted underline hover:text-accent">
-          System status
-        </Link>
-      </footer>
     </div>
   )
 }

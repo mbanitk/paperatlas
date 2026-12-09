@@ -14,7 +14,7 @@ import {
   statusSemantics,
   type SemanticInfo,
 } from './semantics'
-import { statusInfo, verdictInfo } from './stages'
+import { statusInfo } from './stages'
 
 const tables: [string, Record<string, SemanticInfo>][] = [
   ['status', EXPERIMENT_STATUS],
@@ -97,7 +97,6 @@ describe('re-exports stay in sync', () => {
     expect(statusInfo('tuning')).toBe(EXPERIMENT_STATUS.tuning)
     expect(statusInfo('some_new_status')).toMatchObject({ label: 'Some new status', tone: 'neutral', busy: false })
     expect(statusSemantics('tuning').busy).toBe(true)
-    expect(verdictInfo('partial')).toBe(CLAIM_CHECK.partial)
     expect(likelihoodInfo('unlikely')).toBe(LIKELIHOOD.unlikely)
     expect(likelihoodInfo(undefined)).toBe(LIKELIHOOD.unknown)
     expect(bottleneckInfo('overhead')).toMatchObject({ label: BOTTLENECK.overhead.label, tone: 'attention' })

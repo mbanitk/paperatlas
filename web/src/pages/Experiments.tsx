@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { useExperimentSearch, useProjects } from '../api/queries'
+import { Link, useProjectId, useSearchParams } from '../lib/router'
+import { useExperimentSearch } from '../api/queries'
 import type { ExperimentSummary } from '../api/types'
 import { Delta, OutcomeBadge, StatusChip } from '../components/Badges'
 import { FlaskIcon, RerunIcon, SparkIcon } from '../components/Icons'
-import { MiniStages } from '../components/Stepper'
 import { DataTable, type Column } from '../components/Table'
 import { InfoPopover } from '../components/Tooltip'
 import { Banner, Button, EmptyState, ErrorState, MathText, PageHeader, Pagination, RelativeTime, Skeleton, TabPanel, Tabs, cx, useDebounced } from '../components/ui'
@@ -22,9 +21,7 @@ import {
 import { formatSigned, pluralize } from '../lib/format'
 import { recommendForSummary, summarizeFailure } from '../lib/protocol'
 import { GATE, MODE } from '../lib/semantics'
-import { stagesForStatus } from '../lib/stages'
 import { ExperimentListFilters } from './experiment/ListFilters'
-import { StandaloneRuns } from './experiment/StandaloneRuns'
 
 function TitleCell({ experiment }: { experiment: ExperimentSummary }) {
   const mode = experiment.mode && experiment.mode !== 'single' ? MODE[experiment.mode]?.label : null
@@ -121,7 +118,6 @@ const OUTCOME_HELP = (
 const COLUMNS: Column<ExperimentSummary>[] = [
   { key: 'title', header: 'Experiment', cell: (row) => <TitleCell experiment={row} />, cardSlot: 'title' },
   { key: 'status', header: 'Status', cell: (row) => <StatusCell experiment={row} />, cardSlot: 'badge', className: 'align-top' },
-  { key: 'stage', header: 'Progress', cell: (row) => <MiniStages stages={stagesForStatus(row.status, row.stage)} />, priority: 3, nowrap: true, className: 'align-top pt-3' },
   {
     key: 'outcome',
     header: (
@@ -145,8 +141,7 @@ export default function Experiments() {
   const tab = parseTab(params)
   const filters = useMemo(() => parseFilters(params), [params])
   const offset = Math.max(0, Math.floor(Number(params.get('offset')) || 0))
-  const projects = useProjects()
-  const projectId = Number(params.get('project')) || undefined
+  const projectId = useProjectId()
   const created = (params.get('new') ?? '').split(',').filter(Boolean).map(Number)
 
   const results = useExperimentSearch(searchParams(filters, tab, { project_id: projectId, limit: LIMIT, offset }))
@@ -229,39 +224,8 @@ export default function Experiments() {
             ? [waiting ? `${waiting} experiment${waiting > 1 ? 's need' : ' needs'} your decision` : 'Nothing is waiting for you', `${Math.max(0, overall.active - waiting)} in progress`].join(' · ')
             : undefined
         }
-        description={
-          <span className="max-sm:hidden">Browse standalone application runs and claim experiments across your projects.</span>
-        }
         actions={
           <>
-            {(projects.data?.length ?? 0) > 1 && (
-              <>
-                <label htmlFor="exp-project" className="sr-only">
-                  Project
-                </label>
-                <select
-                  id="exp-project"
-                  className="input w-auto"
-                  value={projectId ?? ''}
-                  onChange={(event) =>
-                    setParams((prev) => {
-                      const next = new URLSearchParams(prev)
-                      if (event.target.value) next.set('project', event.target.value)
-                      else next.delete('project')
-                      next.delete('offset')
-                      return next
-                    })
-                  }
-                >
-                  <option value="">All projects</option>
-                  {projects.data?.map((project) => (
-                    <option key={project.id} value={project.id}>
-                      {project.name}
-                    </option>
-                  ))}
-                </select>
-              </>
-            )}
             <Link to="/recommendations" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-canvas-subtle px-3 text-sm font-medium text-fg hover:bg-canvas-inset hover:no-underline">
               <SparkIcon /> Pick claims to test
             </Link>
@@ -282,8 +246,6 @@ export default function Experiments() {
           </Banner>
         </div>
       )}
-      <StandaloneRuns key={projectId ?? 'all'} project={projectId} />
-      <h2 className="mb-2 text-title">Claim experiments</h2>
       <Tabs<ExperimentTab>
         id="experiment-tabs"
         label="Experiment lists"

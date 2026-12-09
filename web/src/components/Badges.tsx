@@ -10,7 +10,7 @@
  * - CodeToken      flag names, metric ids, branches (nowrap), optionally next to a plain label
  */
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import type { Effort, ExperimentStatus } from '../api/types'
 import { formatAcronyms, formatCI, formatPct, humanize, humanizeMetric } from '../lib/format'
 import { assetBlockerItems, needsSentence } from '../lib/assets'

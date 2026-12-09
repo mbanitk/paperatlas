@@ -4,11 +4,9 @@ import {
   bandwidthLimit,
   bandwidthUtilization,
   bottleneckOf,
-  formatGainRange,
   isCostModelBlocker,
   likelihoodOf,
   numericSeries,
-  predictionHeadline,
   predictionMatchesMetric,
   singleStepMs,
   sortByPrediction,
@@ -65,24 +63,6 @@ const prediction = (likelihood: string, low?: number, high?: number, metric = 'd
   predicted_gain_pct: low === undefined ? null : { low, high: high ?? low },
   metric,
 })
-
-describe('prediction formatting', () => {
-  it('formats gain ranges', () => {
-    expect(formatGainRange({ low: 8.2, high: 35.4 })).toBe('+8.2 to +35%')
-    expect(formatGainRange({ low: 35, high: 8 })).toBe('+8 to +35%')
-    expect(formatGainRange({ low: -2, high: 1.5 })).toBe('−2 to +1.5%')
-    expect(formatGainRange({ low: 0, high: 0.04 })).toBe('0%')
-    expect(formatGainRange(null)).toBeNull()
-  })
-
-  it('names the metric briefly', () => {
-    expect(predictionHeadline(prediction('likely', 8, 35))).toBe('+8 to +35% decode')
-    expect(predictionHeadline(prediction('marginal', 0, 4, 'peak_memory_gb'))).toBe('0 to +4% peak memory')
-    expect(predictionHeadline(prediction('unknown'))).toBe('not estimated')
-    expect(predictionHeadline(null)).toBe('not estimated')
-  })
-})
-
 describe('prediction order and filters', () => {
   it('puts likely first, unlikely last, higher midpoints first, otherwise keeps the rank', () => {
     const items = [

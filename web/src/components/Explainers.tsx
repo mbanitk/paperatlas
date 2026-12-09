@@ -1,10 +1,9 @@
-import { Fragment, useState, type ReactNode } from 'react'
-import { useExplainClaim, useExplainPaper, useExplainTopic } from '../api/queries'
+import { Fragment, type ReactNode } from 'react'
+import { useExplainClaim } from '../api/queries'
 import type { Claim, ClaimExplainer, PaperExplainer, Project } from '../api/types'
 import { claimedEffectView, compareHardware, effectText, effortLevel, fitLevel, riskLevel } from '../lib/claims'
 import { formatReportedValue } from '../lib/explainer'
-import { formatPct, formatScore, relativeTime, sanitizeText } from '../lib/format'
-import { levelSemantics } from '../lib/semantics'
+import { formatPct, relativeTime, sanitizeText } from '../lib/format'
 import { LevelTag, Tag } from './Badges'
 import { FlowDiagram } from './FlowDiagram'
 import { AlertIcon, ApproxIcon, ArrowRightIcon, CheckIcon, SparkIcon } from './Icons'
@@ -97,41 +96,6 @@ export function GainGauge({ gainPct, threshold = 5, className }: { gainPct: numb
   )
 }
 
-/** "Effort: low ●○○": neutral words and dots, never red/green (effort isn't success). `invert` is kept for compatibility. */
-export function LevelDots({ label, level }: { label: string; level: Level; invert?: boolean }) {
-  const kind = (['effort', 'risk', 'fit'] as const).find((value) => value === label.toLowerCase())
-  if (kind) return <LevelTag kind={kind} level={level} />
-  const info = levelSemantics('effort', level)
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-      <span>
-        {label.charAt(0).toUpperCase() + label.slice(1)}: <span className="text-fg">{level}</span>
-      </span>
-      <span aria-hidden="true" className="inline-flex gap-0.5">
-        {[1, 2, 3].map((dot) => (
-          <span key={dot} className={cx('inline-block size-1.5 rounded-full', dot <= info.dots ? 'bg-muted' : 'border border-muted/60')} />
-        ))}
-      </span>
-    </span>
-  )
-}
-
-/** "Fit: high" plus the 0–1 score, in words (neutral). */
-export function BarMeterInline({ label, value }: { label: string; value: number }) {
-  const level = fitLevel(value)
-  return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-      <span>
-        {label.charAt(0).toUpperCase() + label.slice(1)}: <span className="text-fg">{level ?? formatScore(value)}</span>
-      </span>
-      <span className="relative inline-block h-1.5 w-10 overflow-hidden rounded-full bg-canvas-inset" role="meter" aria-label={`${label} ${value.toFixed(2)}`} aria-valuemin={0} aria-valuemax={1} aria-valuenow={value}>
-        <span className="absolute inset-y-0 left-0 rounded-full bg-neutral-emphasis" style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
-      </span>
-    </span>
-  )
-}
-
-type Level = 'low' | 'medium' | 'high'
 
 function Tile({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
@@ -403,51 +367,6 @@ export function GenerateClaimExplainer({ claimId, projectId }: { claimId: number
       error={explain.error}
       onClick={() => explain.mutate(claimId, { onSuccess: () => toast.success('Explanation ready'), onError: (error) => toast.error(errorMessage(error)) })}
     />
-  )
-}
-
-export function GeneratePaperExplainer({ paperId }: { paperId: string }) {
-  const explain = useExplainPaper()
-  const toast = useToast()
-  return (
-    <GenerateButton
-      pending={explain.isPending}
-      error={explain.error}
-      onClick={() => explain.mutate(paperId, { onSuccess: () => toast.success('Paper explanation ready'), onError: (error) => toast.error(errorMessage(error)) })}
-    />
-  )
-}
-
-export function GenerateTopicExplainer({ slug }: { slug: string }) {
-  const explain = useExplainTopic()
-  const toast = useToast()
-  return (
-    <GenerateButton
-      pending={explain.isPending}
-      error={explain.error}
-      label="Generate topic overview"
-      onClick={() => explain.mutate(slug, { onSuccess: () => toast.success('Topic overview ready'), onError: (error) => toast.error(errorMessage(error)) })}
-    />
-  )
-}
-
-/** Claim explainer block used by cards: expand/collapse explanation. */
-export function ExplainToggle({ explainer, projectName, children }: { explainer: ClaimExplainer; projectName?: string; children?: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="invisible" onClick={() => setOpen(!open)} aria-expanded={open} icon={<SparkIcon size={14} />} className="px-1.5">
-          {open ? 'Hide explanation' : 'Explain'}
-        </Button>
-        {children}
-      </div>
-      {open && (
-        <div className="mt-3 border-t border-line-muted pt-4">
-          <ClaimExplainDetails explainer={explainer} projectName={projectName} />
-        </div>
-      )}
-    </div>
   )
 }
 

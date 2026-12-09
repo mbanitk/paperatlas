@@ -1,5 +1,5 @@
-import type { ExperimentStatus, Gate, Stage, StageName, StageState, TriageStatus, VerdictName } from '../api/types'
-import { CLAIM_CHECK, claimCheckSemantics, EXPERIMENT_STATUS, statusSemantics, type SemanticInfo, type StatusSemantics } from './semantics'
+import type { ExperimentStatus, Gate, Stage, StageName, StageState } from '../api/types'
+import { statusSemantics, type StatusSemantics } from './semantics'
 
 export type { Tone } from './semantics'
 
@@ -61,7 +61,6 @@ export const TERMINAL_STATUSES: ExperimentStatus[] = ['merged', 'dropped', 'reje
 
 export const isActiveStatus = (status: ExperimentStatus) => ACTIVE_STATUSES.includes(status)
 export const isTerminalStatus = (status: ExperimentStatus) => TERMINAL_STATUSES.includes(status)
-export const needsYou = (status: ExperimentStatus) => status in GATE_OF_STATUS
 export const canCancel = (status: ExperimentStatus) => !isTerminalStatus(status) && status !== 'cancelling'
 /** Failed/cancelled experiments, and blocked ones whose prerequisite was not merged (they then run without it). */
 export const canRetry = (status: ExperimentStatus, error?: string | null) =>
@@ -82,18 +81,8 @@ export function rerunsOf(id: number, experiments: readonly { id: number; rerun_o
 /** Label, tone, icon and description of an experiment status (lib/semantics.ts is the source of truth). */
 export type StatusInfo = StatusSemantics
 
-/** @deprecated use EXPERIMENT_STATUS from lib/semantics.ts */
-export const STATUS_INFO: Record<ExperimentStatus, StatusInfo> = EXPERIMENT_STATUS
-
 export function statusInfo(status: string): StatusInfo {
   return statusSemantics(status)
-}
-
-/** Claim-check verdicts ("Reproduced", "Partly reproduced", …). Re-exported from lib/semantics.ts. */
-export const VERDICT_INFO: Record<VerdictName, SemanticInfo> = CLAIM_CHECK
-
-export function verdictInfo(verdict: string): SemanticInfo {
-  return claimCheckSemantics(verdict)
 }
 
 /** Client-side equivalent of service._stage_progress for list rows (which carry `stage` but no `stages`). */
@@ -132,48 +121,4 @@ export function normalizeStages(stages: Stage[] | undefined, status: ExperimentS
     if (STOPPED.includes(item.state)) stopped = true
     return item
   })
-}
-
-export function stageProgress(stages: Stage[]): { done: number; total: number } {
-  return { done: stages.filter((stage) => stage.state === 'done').length, total: stages.length }
-}
-
-// ---- triage -----------------------------------------------------------------------------
-
-export const TRIAGE_STEPS: { key: TriageStatus; label: string }[] = [
-  { key: 'topics', label: 'Topics' },
-  { key: 'discover', label: 'Discover papers' },
-  { key: 'distill', label: 'Distill claims' },
-  { key: 'match', label: 'Match to project' },
-  { key: 'shortlist', label: 'Shortlist' },
-]
-
-export const isTriageRunning = (status: TriageStatus) => !['awaiting_pick', 'picked', 'failed', 'done'].includes(status)
-
-export function triageStepState(status: TriageStatus, step: TriageStatus, failedAt: TriageStatus | null = null): StageState {
-  const order = TRIAGE_STEPS.map((s) => s.key)
-  if (status === 'awaiting_pick' || status === 'picked' || status === 'done') return 'done'
-  if (status === 'queued') return 'pending'
-  if (status === 'failed') {
-    if (!failedAt) return 'pending'
-    const failedIndex = order.indexOf(failedAt)
-    const index = order.indexOf(step)
-    return index < failedIndex ? 'done' : index === failedIndex ? 'failed' : 'pending'
-  }
-  const currentIndex = order.indexOf(status)
-  const index = order.indexOf(step)
-  return index < currentIndex ? 'done' : index === currentIndex ? 'active' : 'pending'
-}
-
-export const TRIAGE_STATUS_LABEL: Record<TriageStatus, string> = {
-  queued: 'Queued',
-  topics: 'Finding topics',
-  discover: 'Discovering papers',
-  distill: 'Distilling claims',
-  match: 'Matching',
-  shortlist: 'Shortlisting',
-  awaiting_pick: 'Ready: pick claims',
-  picked: 'Picked',
-  failed: 'Failed',
-  done: 'Done',
 }

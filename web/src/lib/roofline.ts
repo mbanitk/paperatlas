@@ -78,45 +78,7 @@ export function likelihoodInfo(value: string | null | undefined): LikelihoodSema
 
 export const LIKELIHOODS: Likelihood[] = ['likely', 'marginal', 'unlikely', 'unknown']
 
-const METRIC_SHORT: Record<string, string> = {
-  decode_tokens_per_s: 'decode',
-  throughput_tokens_per_s: 'throughput',
-  peak_memory_gb: 'peak memory',
-  ttft_ms: 'TTFT',
-  itl_ms: 'ITL',
-  e2e_latency_ms: 'latency',
-}
 
-export function metricShort(metric: string | null | undefined): string {
-  if (!metric) return ''
-  return METRIC_SHORT[metric] ?? metric.replace(/_/g, ' ')
-}
-
-/** Signed whole percent; one decimal below 10 so small ranges stay readable: `+8`, `+2.6`, `−2`, `0`. */
-function signedPct(value: number): string {
-  const digits = Math.abs(value) < 10 && !Number.isInteger(value) ? 1 : 0
-  const rounded = Number(value.toFixed(digits))
-  if (rounded === 0) return '0'
-  return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toFixed(digits)}`
-}
-
-/** `+8 to +35%` (or `+5%` when both ends match); null without a range. */
-export function formatGainRange(range: Prediction['predicted_gain_pct'] | undefined): string | null {
-  if (!range || !finite(range.low) || !finite(range.high)) return null
-  const [low, high] = range.low <= range.high ? [range.low, range.high] : [range.high, range.low]
-  const a = signedPct(low)
-  const b = signedPct(high)
-  return a === b ? `${a}%` : `${a} to ${b}%`
-}
-
-/** `+8 to +35% decode`, or the likelihood's fallback text when there is no range. */
-export function predictionHeadline(prediction: Prediction | null | undefined): string {
-  if (!prediction) return 'not estimated'
-  const range = formatGainRange(prediction.predicted_gain_pct)
-  if (!range) return 'not estimated'
-  const metric = metricShort(prediction.metric)
-  return metric ? `${range} ${metric}` : range
-}
 
 /** Sort key: likely first, then marginal, unknown, unlikely; within a group the higher predicted midpoint first. */
 export function compareByPrediction(a: Prediction | null | undefined, b: Prediction | null | undefined): number {

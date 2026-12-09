@@ -27,6 +27,7 @@ from paperatlas.db.schema import (
     Triage,
     Verdict,
 )
+from paperatlas.discovery.topics import project_topic_ids
 from paperatlas.distill.relations import paper_concept_map, prerequisite_chain, related_for_claims
 from paperatlas.lab.events import emit, enqueue, event_dict, events_since
 from paperatlas.lab.judge import ADOPTION_VERDICTS as ADOPTION_RENAMES
@@ -205,7 +206,9 @@ def list_claims(
     limit: int = 50,
     offset: int = 0,
     project_id: Optional[int] = None,
+    scoped: bool = False,
 ) -> dict[str, Any]:
+    """Claim cards; `project_id` adds each claim's match there, and with `scoped` keeps only its research."""
     if q:
         from paperatlas.db.search import hybrid_search
 
@@ -226,6 +229,8 @@ def list_claims(
             query = query.where(Claim.testable.is_(testable))
         if paper_id:
             query = query.where(Claim.paper_id == paper_id)
+        if scoped and project_id is not None:
+            query = query.where(Claim.paper_id.in_(_project_papers(session, project_id)))
         if topic:
             query = query.join(PaperTopic, PaperTopic.paper_id == Claim.paper_id).join(
                 Topic, Topic.id == PaperTopic.topic_id
@@ -249,7 +254,11 @@ def list_claims(
 
 
 def list_papers(
-    q: Optional[str] = None, topic: Optional[str] = None, limit: int = 50, offset: int = 0
+    q: Optional[str] = None,
+    topic: Optional[str] = None,
+    limit: int = 50,
+    offset: int = 0,
+    project_id: Optional[int] = None,
 ) -> dict[str, Any]:
     if q:
         from paperatlas.db.search import hybrid_search
@@ -266,6 +275,8 @@ def list_papers(
         if q:
             query = query.where(Paper.paper_id.in_(ids))
             offset = 0
+        if project_id is not None:
+            query = query.where(Paper.paper_id.in_(_project_papers(session, project_id)))
         if topic:
             query = (
                 query.join(PaperTopic, PaperTopic.paper_id == Paper.paper_id)
@@ -338,24 +349,40 @@ def get_paper(paper_id: str) -> dict[str, Any]:
     return data
 
 
-def stats() -> dict[str, Any]:
+def _project_papers(session: Any, project_id: int) -> Any:
+    return select(PaperTopic.paper_id).where(PaperTopic.topic_id.in_(project_topic_ids(session, project_id)))
+
+
+def stats(project_id: Optional[int] = None) -> dict[str, Any]:
+    """Research and lab counts; with `project_id`, only that project's research and experiments."""
     with session_scope() as session:
-        experiments = dict(
-            session.execute(select(Experiment.status, func.count()).group_by(Experiment.status)).all()
-        )
-        verdicts = dict(session.execute(select(Verdict.verdict, func.count()).group_by(Verdict.verdict)).all())
+        experiment_query = select(Experiment.status, func.count()).group_by(Experiment.status)
+        verdict_query = select(Verdict.verdict, func.count()).group_by(Verdict.verdict)
+        topics = select(func.count()).where(Topic.rank.is_not(None))
+        papers = select(func.count()).select_from(Paper)
+        claims = select(func.count()).select_from(Claim)
+        if project_id is not None:
+            experiment_query = experiment_query.where(Experiment.project_id == project_id)
+            verdict_query = verdict_query.join(Experiment, Experiment.id == Verdict.experiment_id).where(
+                Experiment.project_id == project_id
+            )
+            topics = select(func.count()).where(Topic.id.in_(project_topic_ids(session, project_id, current=True)))
+            in_scope = _project_papers(session, project_id)
+            papers = papers.where(Paper.paper_id.in_(in_scope))
+            claims = claims.where(Claim.paper_id.in_(in_scope))
+        experiments = dict(session.execute(experiment_query).all())
+        verdicts = dict(session.execute(verdict_query).all())
         return {
-            "topics": session.scalar(select(func.count()).where(Topic.rank.is_not(None))),
-            "papers": session.scalar(select(func.count()).select_from(Paper)),
-            "papers_distilled": session.scalar(select(func.count()).where(Paper.distilled_at.is_not(None))),
-            "patents": session.scalar(select(func.count()).where(Paper.doc_type == "patent")),
-            "claims": session.scalar(select(func.count()).select_from(Claim)),
-            "testable_claims": session.scalar(select(func.count()).where(Claim.testable.is_(True))),
+            "topics": session.scalar(topics),
+            "papers": session.scalar(papers),
+            "papers_distilled": session.scalar(papers.where(Paper.distilled_at.is_not(None))),
+            "patents": session.scalar(papers.where(Paper.doc_type == "patent")),
+            "claims": session.scalar(claims),
+            "testable_claims": session.scalar(claims.where(Claim.testable.is_(True))),
             "projects": session.scalar(select(func.count()).select_from(Project)),
             "experiments": experiments,
             "verdicts": verdicts,
-            "awaiting_you": sum(experiments.get(s, 0) for s in GATE_OF_STATUS)
-            + session.scalar(select(func.count()).where(Triage.status == "awaiting_pick")),
+            "awaiting_you": sum(experiments.get(s, 0) for s in GATE_OF_STATUS),
             "jobs": dict(session.execute(select(Job.status, func.count()).group_by(Job.status)).all()),
         }
 

@@ -1,5 +1,4 @@
 import type {
-  ApplicationRun,
   ClaimDetail,
   Claim,
   Experiment,
@@ -25,9 +24,6 @@ import type {
   SpecDecisionBody,
   Stats,
   Topic,
-  Triage,
-  TriageOptions,
-  TriageSummary,
   ClaimExplainer,
   PaperExplainer,
   TopicExplainer,
@@ -133,6 +129,8 @@ export interface RecommendationParams {
 export interface PaperParams {
   q?: string
   topic?: string
+  /** Only this project's research. */
+  project_id?: number
   limit?: number
   offset?: number
 }
@@ -145,6 +143,8 @@ export interface ClaimParams {
   paper_id?: string
   /** Adds each claim's match on this project (`match`). */
   project_id?: number
+  /** With `project_id`: only claims from that project's research. */
+  scoped?: boolean
   limit?: number
   offset?: number
 }
@@ -169,9 +169,10 @@ export const api = {
   services: (signal?: AbortSignal) => get<ServicesHealth>('/services', signal),
 
   research: {
-    stats: (signal?: AbortSignal) => get<Stats>('/research/stats', signal),
+    stats: (projectId?: number, signal?: AbortSignal) => get<Stats>(`/research/stats${buildQuery({ project_id: projectId })}`, signal),
     seeds: () => get<Seeds>('/research/seeds'),
-    topics: (includeArchived = false) => get<Topic[]>(`/research/topics${buildQuery({ include_archived: includeArchived || undefined })}`),
+    topics: (includeArchived = false, projectId?: number) =>
+      get<Topic[]>(`/research/topics${buildQuery({ include_archived: includeArchived || undefined, project_id: projectId })}`),
     topic: (slug: string) => get<Topic>(`/research/topics/${encodeURIComponent(slug)}`),
     explainTopic: (slug: string) => post<TopicExplainer>(`/research/topics/${encodeURIComponent(slug)}/explain`),
     explainPaper: (paperId: string) => post<PaperExplainer>(`/research/papers/${encodePaperId(paperId)}/explain`),
@@ -207,18 +208,11 @@ export const api = {
     recommendations: (projectId: number, params: RecommendationParams = {}, signal?: AbortSignal) =>
       get<Recommendation[]>(`/lab/projects/${projectId}/recommendations${buildQuery({ ...params })}`, signal),
     assets: (projectId: number, signal?: AbortSignal) => get<ProjectAssets>(`/lab/projects/${projectId}/assets`, signal),
-    startTriage: (projectId: number, options: TriageOptions) => post<Triage>(`/lab/projects/${projectId}/triage`, options),
-    triageList: (projectId?: number) => get<TriageSummary[]>(`/lab/triage${buildQuery({ project_id: projectId })}`),
-    triage: (id: number) => get<Triage>(`/lab/triage/${id}`),
     createExperiments: (body: PickBody) => post<Experiment[]>('/lab/experiments', body),
     experiments: (params: { project_id?: number; status?: string } = {}, signal?: AbortSignal) =>
       get<ExperimentSummary[]>(`/lab/experiments${buildQuery(params)}`, signal),
     searchExperiments: (params: ExperimentSearchParams = {}, signal?: AbortSignal) =>
       get<ExperimentSearchResult>(`/lab/experiments/search${buildQuery({ ...params })}`, signal),
-    applicationRuns: (project_id: number | undefined, offset: number, limit: number, signal?: AbortSignal) =>
-      get<Paged<ApplicationRun>>(`/lab/application-runs${buildQuery({ project_id, offset, limit })}`, signal),
-    applicationRun: (id: string, key: string, signal?: AbortSignal) =>
-      get<ApplicationRun>(`/lab/application-runs/${encodeURIComponent(id)}/${encodeURIComponent(key)}`, signal),
     experiment: (id: number, signal?: AbortSignal) => get<Experiment>(`/lab/experiments/${id}`, signal),
     editSpec: (id: number, overrides: Record<string, unknown>) =>
       patch<ExperimentSpec>(`/lab/experiments/${id}/spec`, { overrides }),
@@ -239,6 +233,5 @@ export const api = {
   streams: {
     all: `${API_BASE}/lab/events/stream`,
     experiment: (id: number) => `${API_BASE}/lab/experiments/${id}/stream`,
-    triage: (id: number) => `${API_BASE}/lab/triage/${id}/stream`,
   },
 }

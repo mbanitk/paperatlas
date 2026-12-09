@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useProjectId } from '../../lib/router'
 import { encodePaperId } from '../../api/client'
 import { useClaims, useExperiments, useExplainTopic, useProjects, useRecommendations, useTopic } from '../../api/queries'
 import type { Topic } from '../../api/types'
@@ -83,11 +83,12 @@ export default function TopicDetail() {
   const slug = useParams().slug ?? ''
   const topic = useTopic(slug)
   const names = useTopicNames()
+  const projectId = useProjectId()
   const projects = useProjects()
-  const project = projects.data?.[0]
+  const project = projects.data?.find((item) => item.id === projectId)
   const claims = useClaims({ topic: slug, testable: true, limit: 50 })
   const recs = useRecommendations(project?.id, { limit: 60 })
-  const experiments = useExperiments({})
+  const experiments = useExperiments({ project_id: projectId })
   const byClaim = useMemo(() => experimentsByClaim(experiments.data), [experiments.data])
   const recsSettled = !project || !recs.isLoading
   const best = useMemo(() => (recsSettled ? bestClaims(claims.data?.items, recs.data, 3) : []), [claims.data, recs.data, recsSettled])

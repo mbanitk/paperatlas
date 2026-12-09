@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import type { Claim, ClaimExplainer, ClaimTheme, Prediction, Project } from '../api/types'
 import { effortLevel, expectedMetricLabel, fitLevel, riskLevel } from '../lib/claims'
 import { aspectLabel, claimTheme, formatReportedValue, heroResult, isPlainLanguage, paperReport, THEME_LABEL } from '../lib/explainer'
@@ -37,17 +37,6 @@ const THEME_GLYPH: Record<ClaimTheme, GlyphName> = {
   quality: 'quality',
   cost: 'cost',
   reliability: 'reliability',
-}
-
-/** Rounded tile with the claim's goal glyph (speed, memory…). Neutral: a goal is not an outcome. */
-export function ThemeBadge({ claim, explainer, className }: { claim: Pick<Claim, 'primary_metric' | 'category'>; explainer?: ClaimExplainer | null; className?: string }) {
-  const theme = claimTheme(claim, explainer)
-  return (
-    <span className={cx('inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-canvas-subtle text-muted ring-1 ring-line', className)}>
-      <Glyph name={THEME_GLYPH[theme]} size={20} aria-hidden="true" />
-      <span className="sr-text">{`Goal: ${THEME_LABEL[theme]}`}</span>
-    </span>
-  )
 }
 
 function SectionTitle({ icon, children, aside }: { icon: GlyphName | ReactNode; children: ReactNode; aside?: ReactNode }) {
@@ -131,9 +120,8 @@ export function ExpectedHere({ prediction, project, long = false, className }: {
 }
 
 /**
- * The paper's number in the reference register: neutral ink and a paper icon, never green. `compact` (lists)
- * is a single line on narrow cards and a box with the metric cut to one line on wide ones (`@lg` of the
- * nearest container); the full version adds what the paper compares against and lossless.
+ * The paper's number in the reference register: neutral ink and a paper icon, never green. `compact` is
+ * an inline list summary; the full version adds what the paper compares against and lossless.
  */
 export function PaperReports({ claim, explainer, compact = false, showLossless = true, className }: {
   claim: Claim
@@ -150,17 +138,17 @@ export function PaperReports({ claim, explainer, compact = false, showLossless =
       <div
         data-register="claimed"
         className={cx(
-          'flex min-w-0 items-baseline gap-x-1.5 text-sm @lg:block @lg:rounded-lg @lg:border @lg:border-line @lg:bg-canvas-subtle @lg:px-3 @lg:py-1.5',
+          'flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-sm',
           className,
         )}
       >
-        <span className="inline-flex shrink-0 items-center gap-1 self-center text-xs font-medium text-muted @lg:flex @lg:min-h-6">
+        <span className="inline-flex shrink-0 items-center gap-1 self-center text-xs font-medium text-muted">
           <PaperIcon size={14} className="shrink-0" aria-hidden="true" />
           Paper reports
         </span>
         {report ? (
-          <span className="flex min-w-0 flex-1 items-baseline gap-x-1.5 @lg:block">
-            <span className="max-w-full shrink-0 font-semibold text-fg tabular-nums @lg:block @lg:text-body-lg">{report.value}</span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-x-1.5">
+            <span className="max-w-full shrink-0 font-semibold text-fg tabular-nums">{report.value}</span>
             {report.metric && <Truncate className="min-w-0 text-muted">{report.metric}</Truncate>}
           </span>
         ) : (
@@ -436,28 +424,6 @@ export function DoDifferently({ items, glossary }: { items: string[] | undefined
 }
 
 // ---- compact facts ----------------------------------------------------------------------------
-
-/** One-line fit / effort / risk meters (+ the lossless badge when the hero does not show it). */
-export function QuickFacts({ claim, explainer, fit, blockers = [], showLossless = false, className }: {
-  claim: Claim
-  explainer?: ClaimExplainer | null
-  fit?: number | null
-  blockers?: string[]
-  showLossless?: boolean
-  className?: string
-}) {
-  const effort = effortLevel(claim.effort)
-  const risk = riskLevel(claim, explainer, blockers)
-  return (
-    <div className={cx('flex flex-wrap items-center gap-1.5', className)}>
-      {typeof fit === 'number' && <LevelTag kind="fit" level={fitLevel(fit)} />}
-      {effort && <LevelTag kind="effort" level={effort} />}
-      <LevelTag kind="risk" level={risk} />
-      {showLossless && <LosslessBadge lossless={explainer?.lossless} />}
-    </div>
-  )
-}
-
 // ---- composed blocks ----------------------------------------------------------------------------
 
 /**
@@ -612,15 +578,14 @@ export function ClaimEyebrow({ claim, explainer, prefix, showPaper = true }: {
 type Panel = 'explain' | 'evidence'
 
 /**
- * The compact claim card (§3.4), collapsed by default: what it is (eyebrow, title, one plain sentence, facts)
+ * The compact claim card (§3.4), collapsed by default: what it is (eyebrow, title, one plain sentence)
  * and the answer (expected here, then what the paper reports). "Explain" and "Evidence" open the rest.
  *
  * - `prediction`: `undefined` hides the expected-here cell (no project context); `null` = not estimated yet.
  * - `title` replaces the default title (e.g. a <label> for a selection checkbox); `to` links the default title.
  * - `leading` sits left of the card (checkbox), `status` right of the eyebrow, `footer` right of the toggles.
  * - `evidence` is prepended to the Evidence panel (rationale, match score…).
- * - `note` is one qualifier under the answer on wide cards ("Why here: …"), clamped to 2 lines; put the full
- *   text in `evidence` too.
+ * - Facts and project rationale belong in Evidence rather than repeating them in the summary.
  */
 export function ClaimSummary({
   claim,
@@ -639,7 +604,6 @@ export function ClaimSummary({
   footer,
   facts,
   evidence,
-  note,
   notice,
   related = claim.related,
   canGenerate = true,
@@ -663,7 +627,6 @@ export function ClaimSummary({
   footer?: ReactNode
   facts?: ReactNode[]
   evidence?: ReactNode
-  note?: string
   /** Shown under the summary at every width (e.g. what the claim needs that the project lacks). */
   notice?: ReactNode
   related?: Claim['related']
@@ -681,7 +644,6 @@ export function ClaimSummary({
   const name = (
     <MathText>{claim.name}</MathText>
   )
-  const factItems = facts
   return (
     <article
       aria-labelledby={headingId}
@@ -695,7 +657,7 @@ export function ClaimSummary({
       <div className="flex gap-3">
         {leading && <div className="flex shrink-0 flex-col items-center pt-0.5">{leading}</div>}
         <div className="min-w-0 flex-1 @container">
-          <div className="grid gap-x-6 gap-y-1.5 @lg:gap-y-2 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] @5xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
+          <div className="grid gap-x-6 gap-y-2 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
                 <div className="eyebrow min-w-0 grow basis-48">{eyebrow ?? <ClaimEyebrow claim={claim} explainer={explainer} />}</div>
@@ -712,20 +674,10 @@ export function ClaimSummary({
               </Heading>
               <p className="mt-0.5 line-clamp-2 text-sm text-muted">{claimSentence(claim, explainer)}</p>
               {notice && <div className="mt-1.5">{notice}</div>}
-              <div className="mt-2 hidden @md:block">
-                {factItems ? <ChipRow items={factItems} label="More about this claim" /> : <ClaimFacts claim={claim} explainer={explainer} fit={fit} blockers={blockers} />}
-              </div>
             </div>
-            <div className={cx('grid min-w-0 content-start gap-1.5 @lg:gap-2', prediction !== undefined && '@lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]')}>
+            <div className="grid min-w-0 content-start gap-2">
               {prediction !== undefined && <ExpectedHere prediction={prediction} project={project} />}
               <PaperReports claim={claim} explainer={explainer} compact />
-              {note && (
-                <div className="col-span-full hidden @3xl:block">
-                  <Truncate lines={2} as="div" className="text-xs text-muted">
-                    {note}
-                  </Truncate>
-                </div>
-              )}
             </div>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line-muted pt-1 sm:mt-2 sm:pt-1.5">
@@ -746,6 +698,7 @@ export function ClaimSummary({
           )}
           {panel === 'evidence' && (
             <div id={`${id}-evidence`} className="mt-2 border-t border-line-muted pt-4">
+              {facts && <ChipRow items={facts} label="More about this claim" className="mb-4" />}
               <ClaimEvidence claim={claim} explainer={explainer} prediction={prediction} fit={fit} blockers={blockers} related={related} extra={evidence} />
             </div>
           )}

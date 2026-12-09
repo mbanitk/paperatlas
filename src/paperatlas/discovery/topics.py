@@ -347,10 +347,27 @@ def refresh_topics(
     return list_topics()
 
 
-def list_topics(include_archived: bool = False) -> list[dict[str, Any]]:
+def application_topic_slug(project_id: int) -> str:
+    return f"app-{project_id}-research"
+
+
+def project_topic_ids(session: Any, project_id: int, current: bool = False) -> Any:
+    """Topic ids a project's research covers: an application's own topic, else the shared (non-application)
+    topics; `current` keeps only the ranked ones."""
+    own = select(Topic.id).where(Topic.slug == application_topic_slug(project_id))
+    if session.scalar(own) is not None:
+        return own
+    if current:
+        return select(Topic.id).where(Topic.rank.is_not(None))
+    return select(Topic.id).where(Topic.status != "project")
+
+
+def list_topics(include_archived: bool = False, project_id: Optional[int] = None) -> list[dict[str, Any]]:
     with session_scope() as session:
         query = select(Topic).order_by(Topic.rank.is_(None), Topic.rank, Topic.trend_score.desc())
-        if not include_archived:
+        if project_id is not None:
+            query = query.where(Topic.id.in_(project_topic_ids(session, project_id, current=not include_archived)))
+        elif not include_archived:
             query = query.where(Topic.rank.is_not(None))
         topics = session.scalars(query).all()
         return [

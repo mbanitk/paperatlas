@@ -15,15 +15,9 @@
  * - reference the paper's claimed number (neutral ink + paper icon)
  */
 
-import type { AdoptionVerdict, ApplicationRun, Bottleneck, ExperimentStatus, FidelityLevel, Likelihood, VerdictName } from '../api/types'
+import type { AdoptionVerdict, Bottleneck, ExperimentStatus, FidelityLevel, Likelihood, VerdictName } from '../api/types'
 
 export type SemanticTone = 'positive' | 'negative' | 'caution' | 'info' | 'neutral' | 'merged' | 'reference'
-
-export const APPLICATION_RUN_STATUS = {
-  submitted: { label: 'Submitted', tone: 'info' },
-  measured: { label: 'Measured', tone: 'neutral' },
-  failed: { label: 'Failed', tone: 'negative' },
-} as const satisfies Record<ApplicationRun['status'], { label: string; tone: SemanticTone }>
 
 /** Legacy tone names (pre-WS0) are still accepted everywhere and map onto the semantic ones. */
 export type LegacyTone = 'neutral' | 'accent' | 'attention' | 'success' | 'danger' | 'done' | 'muted'
@@ -321,11 +315,6 @@ export const BOTTLENECK: Record<Bottleneck, SemanticInfo> = {
   mixed: { label: 'Mixed', tone: 'neutral', icon: 'half', description: 'Decode is partly bandwidth-bound and partly overhead-bound.' },
   unknown: { label: 'Not measured', tone: 'neutral', icon: 'question', description: 'No roofline measured yet.' },
 }
-
-export function bottleneckSemantics(value: string | null | undefined): SemanticInfo {
-  return BOTTLENECK[(value ?? 'unknown') as Bottleneck] ?? BOTTLENECK.unknown
-}
-
 // ---- gain / loss (Δ) ------------------------------------------------------------------------------------
 
 export interface GainSemantics {
