@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useProjectId } from '../lib/router'
 import {
   autoUpdate,
   FloatingFocusManager,
@@ -17,7 +17,7 @@ import type { Project, ProjectMetric } from '../api/types'
 import { CapabilitiesList } from '../components/Assets'
 import { CodeToken, MetricName, Tag } from '../components/Badges'
 import { ConfirmDialog, Modal } from '../components/Dialog'
-import { ArrowRightIcon, BranchIcon, ChevronDown, FlaskIcon, RefreshIcon, ServerIcon, SparkIcon } from '../components/Icons'
+import { ArrowRightIcon, BranchIcon, ChevronDown, RefreshIcon, ServerIcon, SparkIcon } from '../components/Icons'
 import { JobStatus } from '../components/JobStatus'
 import { RooflineCard, RooflineSummary } from '../components/Roofline'
 import { DataTable } from '../components/Table'
@@ -496,14 +496,6 @@ function ProjectDetail({ project }: { project: Project }) {
         />
       }
     >
-      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <Link to={`/recommendations?project=${project.id}`} className="inline-flex min-h-6 items-center gap-1">
-          <SparkIcon size={14} /> Recommendations <ArrowRightIcon size={12} />
-        </Link>
-        <Link to={`/experiments?tab=all&project=${project.id}`} className="inline-flex min-h-6 items-center gap-1">
-          <FlaskIcon size={14} /> Experiments <ArrowRightIcon size={12} />
-        </Link>
-      </div>
       {latestJob && (
         <div className="mb-6">
           <JobStatus
@@ -518,43 +510,39 @@ function ProjectDetail({ project }: { project: Project }) {
               ) : undefined
             }
           />
-          {jobs.data && jobs.data.length > 1 && (
-            <p className="mt-1 text-xs text-muted">
-              {pluralize(jobs.data.length - 1, 'earlier re-rank job')} on the <Link to="/system">System</Link> page.
-            </p>
-          )}
         </div>
       )}
-      <div className="mb-6">
-        <RooflineCard project={project} />
+      <div className="mb-4 space-y-1 text-sm text-muted">
+        <p>{hardwareSummary(project.hardware)}</p>
+        <RooflineSummary roofline={project.roofline} />
       </div>
-      <ProjectProfile project={project} />
+      <div className="space-y-3">
+        <Disclosure label="Engine measurements" className="rounded-lg border border-line p-3">
+          <RooflineCard project={project} />
+        </Disclosure>
+        <Disclosure label="Project configuration" className="rounded-lg border border-line p-3">
+          <ProjectProfile project={project} />
+        </Disclosure>
+      </div>
       {dialog === 'reload' && <ReloadDialog project={project} open onClose={() => setDialog(null)} />}
       {dialog === 'rematch' && <RematchDialog project={project} open onClose={() => setDialog(null)} />}
     </Card>
   )
 }
 
-// ---- page ------------------------------------------------------------------------------------
+// ---- pages ----------------------------------------------------------------------------------
 
+/** Landing page: every research workspace (one per registered project). */
 export default function Projects() {
   const projects = useProjects()
-  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [registerOpen, setRegisterOpen] = useState(false)
-  const selectedId = Number(params.get('project')) || projects.data?.[0]?.id
-  const selected = projects.data?.find((project) => project.id === selectedId) ?? projects.data?.[0]
-  const select = (id: number) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('project', String(id))
-      return next
-    })
 
   return (
     <>
       <PageHeader
         title="Projects"
-        description="The code bases experiments run against. Each one describes itself in a lab.yaml: hardware, models, metrics, workloads and rules."
+        description="Each project is its own research workspace: recommendations, experiments and research for that code base."
         actions={<Button onClick={() => setRegisterOpen(true)}>Register project…</Button>}
       />
       {projects.isLoading ? (
@@ -566,39 +554,56 @@ export default function Projects() {
           Register the code base you want to improve. It needs a <code className="code-inline">lab.yaml</code> at its root.
         </EmptyState>
       ) : (
-        <div className={cx('grid gap-6', projects.data.length > 1 && 'lg:grid-cols-[280px_1fr]')}>
-          {projects.data.length > 1 && (
-            <nav aria-label="Projects" className="min-w-0 space-y-2 self-start">
-              {projects.data.map((project) => (
-                <ProjectButton key={project.id} project={project} active={project.id === selected?.id} onSelect={() => select(project.id)} />
-              ))}
-            </nav>
-          )}
-          {selected && <ProjectDetail key={selected.id} project={selected} />}
-        </div>
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {projects.data.map((project) => (
+            <li key={project.id} className="min-w-0">
+              <ProjectCard project={project} />
+            </li>
+          ))}
+        </ul>
       )}
-      <RegisterDialog open={registerOpen} onClose={() => setRegisterOpen(false)} onRegistered={(project) => select(project.id)} />
+      <RegisterDialog open={registerOpen} onClose={() => setRegisterOpen(false)} onRegistered={(project) => navigate(`/p/${project.id}/recommendations`)} />
     </>
   )
 }
 
-function ProjectButton({ project, active, onSelect }: { project: Project; active: boolean; onSelect: () => void }) {
+function ProjectCard({ project }: { project: Project }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-current={active ? 'true' : undefined}
-      className={cx('card block w-full min-w-0 px-4 py-3 text-left transition-colors', active ? 'border-info ring-1 ring-info/40' : 'hover:border-muted')}
-    >
-      <div className="font-semibold text-fg">{project.name}</div>
-      <div className="font-mono text-xs break-all text-muted">{project.repo_path}</div>
-      <div className="mt-1 text-xs text-muted">{hardwareSummary(project.hardware)}</div>
-      <div className="mt-1 text-xs text-muted">
-        {pluralize(project.metrics?.length ?? 0, 'metric')} · {pluralize(project.techniques?.length ?? 0, 'technique')}
+    <article className="card relative flex h-full min-w-0 flex-col gap-2 px-4 py-4 transition-colors hover:border-muted">
+      <h2 className="flex items-baseline gap-2 text-base font-semibold">
+        <Link to={`/p/${project.id}/recommendations`} className="text-fg after:absolute after:inset-0 hover:text-accent">
+          {project.name}
+        </Link>
+      </h2>
+      {project.description && <p className="line-clamp-3 text-sm text-muted">{project.description}</p>}
+      <div className="mt-auto space-y-1 pt-1 text-xs text-muted">
+        <div className="font-mono break-all">{project.repo_path}</div>
+        <div>{hardwareSummary(project.hardware)}</div>
+        <div>
+          {pluralize(project.metrics?.length ?? 0, 'metric')} · {pluralize(project.techniques?.length ?? 0, 'technique')}
+        </div>
       </div>
-      <div className="mt-1 text-xs text-muted">
-        <RooflineSummary roofline={project.roofline} />
+      <div className="relative flex items-center gap-4 pt-1 text-sm">
+        <Link to={`/p/${project.id}/recommendations`} className="inline-flex min-h-6 items-center gap-1 font-medium">
+          Open <ArrowRightIcon size={12} />
+        </Link>
+        <Link to={`/p/${project.id}/settings`} className="inline-flex min-h-6 items-center text-muted hover:text-accent">
+          Settings
+        </Link>
       </div>
-    </button>
+    </article>
+  )
+}
+
+/** `/p/:projectId/settings`: the project's lab.yaml profile, engine measurements and maintenance actions. */
+export function ProjectSettings() {
+  const projectId = useProjectId()
+  const project = useProjects().data?.find((item) => item.id === projectId)
+  if (!project) return null
+  return (
+    <>
+      <PageHeader title="Project settings" description="What PaperAtlas knows about this code base, from its lab.yaml." />
+      <ProjectDetail project={project} />
+    </>
   )
 }

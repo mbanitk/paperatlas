@@ -10,7 +10,7 @@
  * - <ResponsiveList> alias of DataTable with mobile="cards".
  */
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import { ArrowRightIcon } from './Icons'
 
 const cx = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(' ')

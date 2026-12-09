@@ -1,37 +1,27 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
-import { ApiError } from '../api/client'
-import { keys, useCategories, useCreateExperiments, useProjectAssets, useProjects, useRecommendations, useStartTriage, useTopics, useTriage, useTriageList } from '../api/queries'
-import { mergeEvents, useEventStream } from '../api/sse'
-import type { ExperimentMode, LabEvent, Project, Recommendation, TriageOptions, TriageStatus, TriageSummary } from '../api/types'
-import { api } from '../api/client'
+import { Link, useNavigate, useProjectId, useSearchParams } from '../lib/router'
+import { useCategories, useCreateExperiments, useProjectAssets, useProjects, useRecommendations, useTopics } from '../api/queries'
+import type { ExperimentMode, Project, Recommendation } from '../api/types'
 import { AssetNeedsList, NeedsAssetsNote } from '../components/Assets'
-import { BlockerBadge, LiveDot, MetricName, StatusChip, Tag } from '../components/Badges'
+import { BlockerBadge, MetricName, StatusChip, Tag } from '../components/Badges'
 import { ClaimedEffect } from '../components/ClaimCard'
 import { ClaimEyebrow, ClaimSummary } from '../components/ClaimStory'
 import { StickyActionBar } from '../components/ActionBar'
-import { ConfirmDialog, Modal } from '../components/Dialog'
+import { ConfirmDialog } from '../components/Dialog'
 import { ConceptRef } from '../components/Related'
-import { EventTimeline } from '../components/EventTimeline'
-import { CheckIcon, ChevronDown, RefreshIcon, SearchIcon, SparkIcon, XIcon } from '../components/Icons'
+import { CheckIcon, ChevronDown, SearchIcon, SparkIcon, XIcon } from '../components/Icons'
 import { PredictionChip } from '../components/Prediction'
-import { InfoPopover } from '../components/Tooltip'
 import { useToast } from '../components/Toast'
 import {
   Banner,
   Button,
-  Card,
   Checkbox,
   Chip,
   EmptyState,
   ErrorState,
-  Field,
-  InlineError,
   Loading,
   MathText,
   PageHeader,
-  RelativeTime,
   cx,
   errorMessage,
   useDebounced,
@@ -41,201 +31,11 @@ import { experimentVerb, gateOneAnswer, matchScoreExplanation } from '../lib/cla
 import { formatAcronyms, humanize, pluralize, sanitizeText } from '../lib/format'
 import { LIKELIHOOD_INFO, LIKELIHOODS, likelihoodOf, sortByPrediction } from '../lib/roofline'
 import { sentenceCase } from '../lib/semantics'
-import { isActiveStatus, isTriageRunning, TRIAGE_STATUS_LABEL, TRIAGE_STEPS, triageStepState } from '../lib/stages'
+import { isActiveStatus } from '../lib/stages'
 
 const MAX_PICK = 5
 /** Cards shown before "Show more": keeps Gate 1 a scannable list. */
 const PAGE = 30
-
-// ---- research scan (triage) -----------------------------------------------------------------
-
-function ScanDialog({ open, onClose, projectId, onStarted }: { open: boolean; onClose: () => void; projectId: number; onStarted: (id: number) => void }) {
-  const start = useStartTriage(projectId)
-  const toast = useToast()
-  const [refreshTopics, setRefreshTopics] = useState(false)
-  const [perTopic, setPerTopic] = useState('')
-  const [distillLimit, setDistillLimit] = useState('60')
-  const [useLlm, setUseLlm] = useState(true)
-  const perTopicValue = perTopic.trim() === '' ? null : Number(perTopic)
-  const distillValue = Number(distillLimit)
-  const invalid =
-    (perTopicValue !== null && (!Number.isInteger(perTopicValue) || perTopicValue < 1 || perTopicValue > 50)) ||
-    !Number.isInteger(distillValue) ||
-    distillValue < 1 ||
-    distillValue > 500
-
-  const submit = () => {
-    if (start.isPending) return
-    const options: TriageOptions = { refresh_topics: refreshTopics, per_topic: perTopicValue, distill_limit: distillValue, use_llm: useLlm }
-    start.mutate(options, {
-      onSuccess: (triage) => {
-        toast.success(`Research scan #${triage.id} queued`)
-        onStarted(triage.id)
-        onClose()
-      },
-    })
-  }
-
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Run a research scan"
-      dismissable={!start.isPending}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={start.isPending}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={submit} loading={start.isPending} disabled={invalid} icon={<RefreshIcon />}>
-            Start scan
-          </Button>
-        </>
-      }
-    >
-      <p className="mb-4 text-muted">
-        Finds recent papers and patents on the trending topics, plus performance changes from the project's upstream repositories and blogs (merged pull requests, release notes, posts), summarises them into claim cards and re-ranks them for this project. It ends here
-        at Gate 1 with a fresh shortlist. It runs on the worker and takes several minutes; you can leave this page.
-      </p>
-      <div className="space-y-4">
-        <Checkbox
-          id="scan-refresh"
-          checked={refreshTopics}
-          onChange={setRefreshTopics}
-          label="Refresh trending topics first"
-          description="Re-cluster the seed areas and pick a new top 10 (slower)."
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Papers per topic" htmlFor="scan-per-topic" hint="1 to 50. Leave blank for the configured default.">
-            <input id="scan-per-topic" className="input" type="number" min={1} max={50} value={perTopic} onChange={(e) => setPerTopic(e.target.value)} placeholder="default" />
-          </Field>
-          <Field label="Max papers to summarise" htmlFor="scan-distill" hint="1 to 500">
-            <input id="scan-distill" className="input" type="number" min={1} max={500} value={distillLimit} onChange={(e) => setDistillLimit(e.target.value)} />
-          </Field>
-        </div>
-        <Checkbox
-          id="scan-llm"
-          checked={useLlm}
-          onChange={setUseLlm}
-          label="Write summaries with the LLM"
-          description="Uncheck to use keyword heuristics instead (no API key needed)."
-        />
-      </div>
-      {start.error instanceof ApiError && start.error.status === 409 ? (
-        <Banner tone="caution">{start.error.message}</Banner>
-      ) : (
-        <InlineError error={start.error} />
-      )}
-    </Modal>
-  )
-}
-
-function TriageProgress({ triageId, onReady }: { triageId: number; onReady: () => void }) {
-  const triage = useTriage(triageId)
-  const client = useQueryClient()
-  const [events, setEvents] = useState<LabEvent[]>([])
-  const after = triage.data?.events.length ? triage.data.events[triage.data.events.length - 1].id : 0
-  const running = triage.data ? isTriageRunning(triage.data.status) : false
-
-  const onEvents = useCallback(
-    (batch: LabEvent[]) => {
-      setEvents((current) => mergeEvents(current, batch))
-      client.invalidateQueries({ queryKey: keys.triage(triageId) })
-      if (batch.some((event) => event.stage === 'pick' || event.level === 'error')) {
-        client.invalidateQueries({ queryKey: ['triage'] })
-        client.invalidateQueries({ queryKey: ['recommendations'] })
-        onReady()
-      }
-    },
-    [client, triageId, onReady],
-  )
-  const status = useEventStream(triage.data ? api.streams.triage(triageId) : null, { after, onEvents, enabled: running })
-
-  if (triage.isLoading) return <Loading label="Loading research scan…" />
-  if (triage.isError) return <ErrorState error={triage.error} onRetry={() => triage.refetch()} />
-  const data = triage.data!
-  const all = mergeEvents(data.events, events)
-  const failedEvent = data.status === 'failed' ? all.findLast((event) => event.level === 'error') : undefined
-  const failedAt = failedEvent && TRIAGE_STEPS.some((step) => step.key === failedEvent.stage) ? (failedEvent.stage as TriageStatus) : null
-
-  return (
-    <Card
-      title={
-        <span className="flex items-center gap-2">
-          Research scan #{data.id}
-          <Chip tone={data.status === 'failed' ? 'negative' : running ? 'info' : 'neutral'}>{TRIAGE_STATUS_LABEL[data.status] ?? sentenceCase(humanize(data.status))}</Chip>
-        </span>
-      }
-      actions={running ? <LiveDot status={status} /> : <RelativeTime iso={data.updated_at} className="text-xs text-muted" />}
-    >
-      <ol className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Scan steps">
-        {TRIAGE_STEPS.map((step) => {
-          const state = triageStepState(data.status, step.key, failedAt)
-          return (
-            <li
-              key={step.key}
-              className={cx(
-                'rounded-md border px-2.5 py-1.5 text-xs',
-                state === 'done' && 'border-line bg-canvas text-fg',
-                state === 'active' && 'border-info/40 bg-info-subtle font-semibold text-info-fg',
-                state === 'failed' && 'border-negative/30 bg-negative-subtle text-negative-fg',
-                state === 'pending' && 'border-line-muted bg-canvas-subtle text-muted',
-              )}
-            >
-              <span className="flex items-center gap-1">
-                {state === 'done' && <CheckIcon size={12} className="shrink-0" />}
-                {step.label}
-              </span>
-              <span className="block text-xs font-normal text-muted">{state === 'active' ? 'Running…' : state === 'done' ? 'Done' : state === 'failed' ? 'Failed' : 'Waiting'}</span>
-            </li>
-          )
-        })}
-      </ol>
-      {data.status === 'queued' && (
-        <p className="mb-2 text-xs text-muted">
-          Queued. It starts when a worker picks it up (<code className="code-inline">paperatlas services up</code> runs one).
-        </p>
-      )}
-      <div className="max-h-56 overflow-y-auto rounded-md border border-line-muted px-3">
-        <EventTimeline events={[...all].reverse()} dense emptyText="Waiting for the first progress event…" />
-      </div>
-    </Card>
-  )
-}
-
-function TriageBanner({ triage, logOpen, onToggleLog }: { triage: TriageSummary; logOpen: boolean; onToggleLog: () => void }) {
-  if (triage.status === 'awaiting_pick') {
-    return (
-      <Banner
-        tone="accent"
-        icon={<SparkIcon className="text-accent" />}
-        action={
-          <Button size="sm" variant="invisible" onClick={onToggleLog} aria-expanded={logOpen}>
-            {logOpen ? 'Hide scan log' : 'Scan log'}
-          </Button>
-        }
-      >
-        <strong>Research scan #{triage.id}</strong> finished <RelativeTime iso={triage.updated_at} /> with {pluralize(triage.shortlist_size, 'shortlisted claim')}.
-        Pick 1–2 claims below; new experiments are linked to this scan.
-      </Banner>
-    )
-  }
-  if (triage.status === 'failed') {
-    return (
-      <Banner
-        tone="negative"
-        action={
-          <Button size="sm" variant="invisible" onClick={onToggleLog} aria-expanded={logOpen}>
-            {logOpen ? 'Hide scan log' : 'Scan log'}
-          </Button>
-        }
-      >
-        <strong>Research scan #{triage.id}</strong> failed <RelativeTime iso={triage.updated_at} />. Recommendations below are from earlier scans.
-      </Banner>
-    )
-  }
-  return null
-}
 
 // ---- recommendation card --------------------------------------------------------------------
 
@@ -243,13 +43,12 @@ function TriageBanner({ triage, logOpen, onToggleLog }: { triage: TriageSummary;
  * Compact Gate 1 card (§3.4): what it is, what we expect here vs what the paper reports, effort and risk;
  * Explain and Evidence open the rest. Selecting it adds it to the pick bar.
  */
-function RecommendationCard({ item, selected, maxReached, onToggle, shortlisted, project }: {
+function RecommendationCard({ item, selected, maxReached, onToggle, project }: {
   item: Recommendation
   selected: boolean
   /** The pick limit is reached, so unselected cards can't be added. */
   maxReached: boolean
   onToggle: () => void
-  shortlisted: boolean
   project?: Project
 }) {
   const blocked = !item.testable_here || item.blockers.length > 0
@@ -296,20 +95,14 @@ function RecommendationCard({ item, selected, maxReached, onToggle, shortlisted,
               <CheckIcon size={12} className="shrink-0" /> Selected
             </Chip>
           )}
-          {shortlisted && <Tag title="On the latest research scan’s shortlist">Shortlisted</Tag>}
           {item.blockers.map((blocker) => (
             <BlockerBadge key={blocker} blocker={blocker} />
           ))}
         </>
       }
-      note={item.rationale ? `Why here: ${sanitizeText(item.rationale)}` : undefined}
       notice={missing.length > 0 && <NeedsAssetsNote missing={missing} project={project?.name} />}
       footer={
         <>
-          <span className="hidden items-center sm:inline-flex">
-            Match <strong className="ml-1 font-semibold text-fg tabular-nums">{item.score.toFixed(2)}</strong>
-            <InfoPopover title="Match score" label="About the match score" content={matchScoreExplanation(item)} />
-          </span>
           {item.experiment_id && item.experiment_status && (
             <Link id={experimentId} to={`/experiments/${item.experiment_id}`} className="inline-flex min-h-6 items-center gap-1.5 text-fg hover:no-underline">
               <span className="underline-offset-2 hover:underline">
@@ -495,14 +288,9 @@ export default function Recommendations() {
   const navigate = useNavigate()
   const toast = useToast()
   const projects = useProjects()
-  // A scan link (?triage=) decides the project: scan ids are global and links may omit ?project.
-  const requestedTriage = Number(params.get('triage')) || undefined
-  const requested = useTriage(requestedTriage)
-  const requestedMissing = requested.isError
-  const waitingForTriage = !!requestedTriage && requested.isLoading
-  const projectId = requested.data?.project_id ?? (Number(params.get('project')) || (waitingForTriage ? undefined : projects.data?.[0]?.id))
+  const projectId = useProjectId()
   const project = projects.data?.find((item) => item.id === projectId)
-  const topics = useTopics()
+  const topics = useTopics(false, projectId)
   const categories = useCategories()
 
   const topic = params.get('topic') ?? ''
@@ -543,28 +331,6 @@ export default function Recommendations() {
     q: q || undefined,
   })
   const assets = useProjectAssets(projectId)
-  const triageList = useTriageList(projectId)
-  const requestedSummary: TriageSummary | undefined = requested.data && {
-    id: requested.data.id,
-    project_id: requested.data.project_id,
-    status: requested.data.status,
-    options: requested.data.options,
-    shortlist_size: requested.data.shortlist.length,
-    created_at: requested.data.created_at,
-    updated_at: requested.data.updated_at,
-  }
-  // Never substitute another scan for a requested one: a missing scan gets a not-found banner instead.
-  const latestTriage: TriageSummary | undefined = requestedTriage
-    ? (triageList.data?.find((item) => item.id === requestedTriage) ?? requestedSummary)
-    : triageList.data?.[0]
-  const runningTriage = triageList.data?.find((item) => isTriageRunning(item.status))
-  const [showProgress, setShowProgress] = useState(false)
-  const progressTriageId = runningTriage?.id ?? (showProgress ? latestTriage?.id : undefined)
-  const pickTriage = latestTriage?.status === 'awaiting_pick' ? latestTriage : triageList.data?.find((item) => item.status === 'awaiting_pick')
-  const pickTriageDetail = useTriage(pickTriage?.id)
-  const shortlist = useMemo(() => new Set((pickTriageDetail.data?.shortlist ?? []).map((item) => item.claim_id)), [pickTriageDetail.data])
-
-  const [scanOpen, setScanOpen] = useState(false)
   const [selected, setSelected] = useState<Map<number, Recommendation>>(new Map())
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [force, setForce] = useState(false)
@@ -603,7 +369,6 @@ export default function Recommendations() {
       {
         project_id: projectId,
         claim_ids: picks.map((item) => item.claim_id),
-        triage_id: pickTriage?.id ?? null,
         force: blockedPicks.length > 0 && force,
         mode: effectiveMode,
       },
@@ -648,99 +413,14 @@ export default function Recommendations() {
     : null
 
   if (projects.isLoading) return <Loading label="Loading projects…" />
-  if (waitingForTriage) return <Loading label={`Loading research scan #${requestedTriage}…`} />
   if (projects.isError) return <ErrorState error={projects.error} onRetry={() => projects.refetch()} />
-  if (!projects.data?.length) {
-    return (
-      <>
-        <PageHeader title="Recommendations" />
-        <EmptyState title="No target project registered" icon={<SparkIcon size={28} />} action={<Link to="/projects">Register a project</Link>}>
-          Register the repository you want to improve (it needs a <code className="code-inline">lab.yaml</code>), then come back here.
-        </EmptyState>
-      </>
-    )
-  }
 
   return (
     <div>
       <PageHeader
         title="Recommendations"
-        eyebrow="Gate 1 · Pick claims to test"
         answer={answer && <>{answer} Pick 1–2 to test.</>}
-        description={
-          <span className="max-sm:hidden">
-            Claims from recent papers, ranked by how well they suit <strong className="font-semibold text-fg">{project?.name}</strong>. Nothing is built until you
-            approve the test plan (Gate 2).
-          </span>
-        }
-        actions={
-          <>
-            <label htmlFor="project-select" className="sr-only">
-              Project
-            </label>
-            <select
-              id="project-select"
-              className="input w-auto"
-              value={projectId}
-              onChange={(e) => {
-                const value = e.target.value
-                setParams(
-                  (current) => {
-                    const next = new URLSearchParams(current)
-                    next.set('project', value)
-                    next.delete('triage')
-                    return next
-                  },
-                  { replace: true },
-                )
-              }}
-            >
-              {projects.data.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <Button onClick={() => setScanOpen(true)} icon={<RefreshIcon />} disabled={!!runningTriage}>
-              {runningTriage ? 'Scan running…' : 'Run research scan…'}
-            </Button>
-          </>
-        }
       />
-
-      <div className="space-y-3">
-        {requestedMissing && (
-          <Banner
-            tone="negative"
-            action={
-              <Button size="sm" variant="invisible" onClick={() => setParam('triage', null)}>
-                Show latest scan
-              </Button>
-            }
-          >
-            {requested.error instanceof ApiError && requested.error.status === 404 ? (
-              <>
-                <strong>Research scan #{requestedTriage} was not found.</strong> It may have been deleted.
-              </>
-            ) : (
-              <>
-                <strong>Research scan #{requestedTriage} could not be loaded:</strong> {errorMessage(requested.error)}
-              </>
-            )}
-          </Banner>
-        )}
-        {progressTriageId && (
-          <TriageProgress
-            triageId={progressTriageId}
-            onReady={() => {
-              toast.success('Research scan finished. Recommendations refreshed.')
-            }}
-          />
-        )}
-        {latestTriage && !runningTriage && (
-          <TriageBanner triage={latestTriage} logOpen={showProgress} onToggleLog={() => setShowProgress((value) => !value)} />
-        )}
-      </div>
 
       <section aria-label="Filters" className="mt-4 mb-3 rounded-lg border border-line bg-canvas p-3">
         <div className="flex flex-wrap items-end gap-3">
@@ -761,7 +441,6 @@ export default function Recommendations() {
             </div>
           </div>
           <Button
-            className="md:hidden"
             onClick={() => setFiltersOpen((value) => !value)}
             aria-expanded={filtersOpen}
             aria-controls="rec-filters"
@@ -769,12 +448,12 @@ export default function Recommendations() {
           >
             Filters{activeFilters.length > 0 && <span className="tabular-nums"> ({activeFilters.length})</span>}
           </Button>
-          <div id="rec-filters" className={cx('w-full flex-wrap items-end gap-3 md:flex md:w-auto', filtersOpen ? 'grid grid-cols-1 sm:grid-cols-2' : 'hidden')}>
+          <div id="rec-filters" className={cx('w-full gap-3', filtersOpen ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'hidden')}>
             <div>
               <label htmlFor="rec-topic" className="label">
                 Topic
               </label>
-              <select id="rec-topic" className="input md:w-52" value={topic} onChange={(e) => setParam('topic', e.target.value || null)}>
+              <select id="rec-topic" className="input" value={topic} onChange={(e) => setParam('topic', e.target.value || null)}>
                 <option value="">All topics</option>
                 {topics.data?.map((item) => (
                   <option key={item.slug} value={item.slug}>
@@ -787,7 +466,7 @@ export default function Recommendations() {
               <label htmlFor="rec-category" className="label">
                 Category
               </label>
-              <select id="rec-category" className="input md:w-44" value={category} onChange={(e) => setParam('category', e.target.value || null)}>
+              <select id="rec-category" className="input" value={category} onChange={(e) => setParam('category', e.target.value || null)}>
                 <option value="">All categories</option>
                 {categories.data?.map((item) => (
                   <option key={item} value={item}>
@@ -800,7 +479,7 @@ export default function Recommendations() {
               <label htmlFor="rec-predicted" className="label">
                 Expected here
               </label>
-              <select id="rec-predicted" className="input md:w-40" value={predicted} onChange={(e) => setParam('pred', e.target.value || null)}>
+              <select id="rec-predicted" className="input" value={predicted} onChange={(e) => setParam('pred', e.target.value || null)}>
                 <option value="">Any estimate</option>
                 {LIKELIHOODS.map((value) => (
                   <option key={value} value={value}>
@@ -813,7 +492,7 @@ export default function Recommendations() {
               <label htmlFor="rec-sort" className="label">
                 Sort by
               </label>
-              <select id="rec-sort" className="input md:w-44" value={sortByPredicted ? 'predicted' : ''} onChange={(e) => setParam('sort', e.target.value || null)}>
+              <select id="rec-sort" className="input" value={sortByPredicted ? 'predicted' : ''} onChange={(e) => setParam('sort', e.target.value || null)}>
                 <option value="">Match score</option>
                 <option value="predicted">Expected gain here</option>
               </select>
@@ -856,7 +535,7 @@ export default function Recommendations() {
       ) : recs.isError ? (
         <ErrorState error={recs.error} onRetry={() => recs.refetch()} />
       ) : !recs.data?.length ? (
-        <EmptyState title="No recommendations match" icon={<SparkIcon size={28} />} action={<Button onClick={() => setScanOpen(true)}>Run research scan…</Button>}>
+        <EmptyState title="No recommendations match" icon={<SparkIcon size={28} />} >
           {q || topic || category ? 'Try clearing the filters' : 'No claims have been matched to this project yet'}
           {!includeBlocked && ', or include blocked claims'}.
         </EmptyState>
@@ -865,19 +544,17 @@ export default function Recommendations() {
           {project && !project.roofline && (
             <div className="mb-3">
               <Banner tone="neutral" action={<Link to={`/projects?project=${project.id}`} className="text-sm">Measure roofline</Link>}>
-                <strong>Expected gains aren’t estimated yet.</strong> The cost model needs the engine’s measured roofline to estimate each claim’s gain here.
+                Measure this engine’s roofline to estimate gains.
               </Banner>
             </div>
           )}
           <p className="mb-2 text-xs text-muted" aria-live="polite">
             {predicted ? `${pluralize(shown.length, 'claim')} of ${recs.data.length}` : pluralize(recs.data.length, 'claim')}
             {recs.isFetching && ' · updating…'}
-            <span> · pick 1–2 (up to {MAX_PICK})</span>
           </p>
           {!includeAssets && !includeBlocked && (assets.data?.held_back ?? 0) > 0 && (
             <p className="mb-2 text-xs text-muted">
-              {pluralize(assets.data!.held_back, 'claim')} left out: {assets.data!.held_back === 1 ? 'it needs' : 'they need'} assets{' '}
-              {project?.name ?? 'this project'} doesn’t have (trained drafters, offline artifacts, an MoE model…).{' '}
+              {pluralize(assets.data!.held_back, 'claim')} hidden for missing assets.{' '}
               <button type="button" className="inline-flex min-h-6 items-center font-medium text-info-fg hover:underline" onClick={() => setParam('assets', '1')}>
                 Show them
               </button>
@@ -908,7 +585,6 @@ export default function Recommendations() {
                 selected={selected.has(item.claim_id)}
                 maxReached={selected.size >= MAX_PICK}
                 onToggle={() => toggle(item)}
-                shortlisted={shortlist.has(item.claim_id)}
                 project={project}
               />
             ))}
@@ -999,7 +675,6 @@ export default function Recommendations() {
           ))}
         </ul>
         <PrerequisitesChoice picks={picks} mode={mode} onChange={setMode} lookup={lookup} />
-        {pickTriage && <p className="mb-3 text-xs text-muted">Linked to research scan #{pickTriage.id}.</p>}
         {blockedPicks.length > 0 && (
           <div className="rounded-lg border border-caution-emphasis/60 bg-caution-subtle p-3">
             <Checkbox
@@ -1017,17 +692,6 @@ export default function Recommendations() {
         )}
       </ConfirmDialog>
 
-      {projectId && (
-        <ScanDialog
-          open={scanOpen}
-          onClose={() => setScanOpen(false)}
-          projectId={projectId}
-          onStarted={(id) => {
-            setShowProgress(true)
-            setParam('triage', String(id))
-          }}
-        />
-      )}
     </div>
   )
 }

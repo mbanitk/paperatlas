@@ -2,7 +2,7 @@
  * Pre-screen (lab/assets.py): what a claim needs that the project doesn't have, shown inline on claim cards and
  * claim pages, plus the project's declared capabilities.
  */
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import type { AssetCheck, ProjectAssets, ProjectCapabilities } from '../api/types'
 import { ASSET_CATEGORY, capabilityRows, joinList } from '../lib/assets'
 import { pluralize } from '../lib/format'

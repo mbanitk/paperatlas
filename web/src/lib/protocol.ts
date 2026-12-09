@@ -364,9 +364,6 @@ export function workloadSummary(workload: PaperWorkload): string {
 // for existing imports.
 export { ADOPTION, DIAGNOSIS, FIDELITY }
 export const FIDELITY_INFO: Record<FidelityLevel, SemanticInfo> = FIDELITY
-export const ADOPTION_INFO: Record<string, SemanticInfo> = ADOPTION
-export const adoptionInfo = (verdict: string | null | undefined): SemanticInfo => adoptionSemantics(verdict)
-export const DIAGNOSIS_INFO: Record<string, SemanticInfo> = DIAGNOSIS
 export const diagnosisInfo = (diagnosis: string | null | undefined): SemanticInfo => diagnosisSemantics(diagnosis)
 
 export const RUN_KIND_LABELS: Record<string, string> = { smoke: 'Smoke', tune: 'Tuning', eval: 'Claim check', adopt: 'Adoption check' }

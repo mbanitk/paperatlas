@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import type { Claim } from '../api/types'
 import { claimedEffectView, effectText } from '../lib/claims'
 import { formatNumber, humanize, humanizeMetric, MISSING, sanitizeText } from '../lib/format'
-import { CategoryChip, DocTypeChip, EffortChip, Tag } from './Badges'
 import { AlertIcon, ArrowDownIcon, ArrowUpIcon, PaperIcon } from './Icons'
 import { Chip, DefinitionList, ExternalLink, PaperLink } from './ui'
 
@@ -17,19 +16,6 @@ export function Requirements({ claim }: { claim: Claim }) {
     <Chip tone="caution" title="The paper’s setup needs this; it may not run on this project’s hardware.">
       <AlertIcon size={12} className="shrink-0" /> Requires {items.join(', ')}
     </Chip>
-  )
-}
-
-/** Header line used in lists: claimed effect + chips. */
-export function ClaimChips({ claim, showCategory = true }: { claim: Claim; showCategory?: boolean }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {showCategory && <CategoryChip category={claim.category} />}
-      <EffortChip effort={claim.effort} />
-      {!claim.testable && <Tag>Not testable</Tag>}
-      <Requirements claim={claim} />
-      <DocTypeChip docType={claim.paper_doc_type} />
-    </div>
   )
 }
 

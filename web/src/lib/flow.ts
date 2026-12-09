@@ -40,9 +40,6 @@ export const FULL_METRICS: FlowMetrics = { nodeWidth: 136, nodeHeight: 48, gapX:
 /** Top-to-bottom variant for narrow containers (phones, side columns); node width adapts to the container. */
 export const VERTICAL_METRICS: FlowMetrics = { nodeWidth: 176, nodeHeight: 44, gapX: 30, gapY: 18, padX: 8, padY: 8, arcRoom: 18 }
 export const MINI_METRICS: FlowMetrics = { nodeWidth: 40, nodeHeight: 16, gapX: 12, gapY: 6, padX: 3, padY: 4, arcRoom: 9 }
-/** @deprecated Edge labels are wrapped by measured width now; kept for callers of `wrapLabel`. */
-export const EDGE_LABEL_CHARS = 13
-
 /** Label type (rendered size): everything is 12 px at natural size. */
 export const FLOW_TEXT = {
   fontSize: DIAGRAM_FONT_SIZE,
@@ -750,24 +747,4 @@ export function compareFlows(
     changed: after.nodes.filter((node) => afterStatus.get(node.id) === 'changed').map((node) => node.label),
     removed: before.nodes.filter((node) => beforeStatus.get(node.id) === 'removed').map((node) => node.label),
   }
-}
-
-/** Split a label into at most `maxLines` lines of roughly `maxChars` characters (word-wrapped, ellipsis). */
-export function wrapLabel(label: string, maxChars: number, maxLines = 2): string[] {
-  const words = label.split(/\s+/).filter(Boolean)
-  const lines: string[] = []
-  let current = ''
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word
-    if (next.length <= maxChars || !current) {
-      current = next
-    } else {
-      lines.push(current)
-      current = word
-    }
-  }
-  if (current) lines.push(current)
-  const clipped = lines.slice(0, maxLines).map((line) => (line.length > maxChars ? `${line.slice(0, maxChars - 1)}…` : line))
-  if (lines.length > maxLines) clipped[maxLines - 1] = `${clipped[maxLines - 1].replace(/…$/, '').slice(0, maxChars - 1)}…`
-  return clipped
 }

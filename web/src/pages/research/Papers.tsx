@@ -1,39 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useProjectId, useSearchParams } from '../../lib/router'
 import { api, encodePaperId } from '../../api/client'
 import { useExperiments, usePapers, useQueueJob, useStats, useTopics } from '../../api/queries'
 import type { ExperimentSummary, PaperSummary } from '../../api/types'
 import { DocTypeChip } from '../../components/Badges'
 import { ConfirmDialog } from '../../components/Dialog'
 import { BookIcon, CodeIcon, PlayIcon, SearchIcon } from '../../components/Icons'
-import { ActionMenu, HeadlineResult, TestedStatus, topicName, useTopicNames } from '../../components/Insights'
+import { ActionMenu, TestedStatus, topicName, useTopicNames } from '../../components/Insights'
 import { useToast } from '../../components/Toast'
 import { Button, CardHeader, EmptyState, ErrorState, MathText, Pagination, Skeleton, useDebounced } from '../../components/ui'
 import { formatDate, formatNumber, pluralize, sanitizeText, truncate } from '../../lib/format'
-import { experimentsByPaper, sourceLabel } from '../../lib/research'
+import { experimentsByPaper, formatResultValue } from '../../lib/research'
 
 const LIMIT = 25
 const DISTILL_LIMIT = 30
-
-function Signals({ paper }: { paper: PaperSummary }) {
-  const items = [
-    typeof paper.citation_count === 'number' && paper.citation_count > 0 && <span key="cites">{pluralize(paper.citation_count, 'citation')}</span>,
-    typeof paper.hf_upvotes === 'number' && paper.hf_upvotes > 0 && (
-      <span key="hf">
-        {formatNumber(paper.hf_upvotes, 0)} Hugging Face {paper.hf_upvotes === 1 ? 'upvote' : 'upvotes'}
-      </span>
-    ),
-    paper.code_url && (
-      <a key="code" href={paper.code_url} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-6 items-center gap-1">
-        <CodeIcon size={14} className="shrink-0" /> Code
-        <span className="sr-text"> (opens in a new tab)</span>
-      </a>
-    ),
-    paper.sources.length > 0 && <span key="sources">From {paper.sources.map(sourceLabel).join(', ')}</span>,
-  ].filter(Boolean)
-  if (!items.length) return null
-  return <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">{items}</div>
-}
 
 function PaperRow({ paper, experiments }: { paper: PaperSummary; experiments: ExperimentSummary[] | undefined }) {
   const explainer = paper.explainer
@@ -41,7 +21,7 @@ function PaperRow({ paper, experiments }: { paper: PaperSummary; experiments: Ex
   const results = explainer?.key_results ?? []
   return (
     <li className="px-3 py-4 sm:px-4">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(180px,220px)] md:gap-6">
+      <div>
         <div className="min-w-0">
           <CardHeader
             eyebrow={
@@ -59,8 +39,7 @@ function PaperRow({ paper, experiments }: { paper: PaperSummary; experiments: Ex
             }
           />
           {explainer?.tldr ? (
-            <p className="mt-1.5 text-sm text-fg">
-              <span className="font-semibold">In short: </span>
+            <p className="mt-1.5 line-clamp-2 text-sm text-fg">
               {sanitizeText(explainer.tldr)}
             </p>
           ) : (
@@ -76,21 +55,22 @@ function PaperRow({ paper, experiments }: { paper: PaperSummary; experiments: Ex
               <span>Not summarised yet</span>
             )}
             <TestedStatus experiments={experiments} untested={null} />
+            {paper.code_url && (
+              <a href={paper.code_url} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-6 items-center gap-1">
+                <CodeIcon size={14} className="shrink-0" /> Code
+                <span className="sr-text"> (opens in a new tab)</span>
+              </a>
+            )}
           </div>
-          <Signals paper={paper} />
         </div>
         {results.length > 0 && (
-          <HeadlineResult
-            className="self-start"
-            results={results}
-            more={
-              results.length > 1 ? (
-                <Link to={`${href}#key-results`} className="inline-flex min-h-6 items-center text-xs">
-                  +{pluralize(results.length - 1, 'more result')}
-                </Link>
-              ) : undefined
-            }
-          />
+          <p className="mt-1 text-sm text-muted">
+            Paper reports <strong className="font-semibold text-fg">{formatResultValue(results[0].value) || '—'}</strong>
+            {' '}{sanitizeText(results[0].label)}
+            {results.length > 1 && (
+              <> · <Link to={`${href}#key-results`} className="inline-flex min-h-6 items-center text-xs">+{pluralize(results.length - 1, 'result')}</Link></>
+            )}
+          </p>
         )}
       </div>
     </li>
@@ -103,13 +83,14 @@ export default function Papers() {
   const offset = Number(params.get('offset')) || 0
   const [search, setSearch] = useState(params.get('q') ?? '')
   const q = useDebounced(search.trim(), 450)
-  const topics = useTopics()
+  const projectId = useProjectId()
+  const topics = useTopics(false, projectId)
   const names = useTopicNames()
-  const stats = useStats()
+  const stats = useStats(projectId)
   const experiments = useExperiments({})
   const byPaper = useMemo(() => experimentsByPaper(experiments.data), [experiments.data])
   const toast = useToast()
-  const papers = usePapers({ q: q || undefined, topic: topic || undefined, limit: LIMIT, offset: q ? 0 : offset })
+  const papers = usePapers({ q: q || undefined, topic: topic || undefined, project_id: projectId, limit: LIMIT, offset: q ? 0 : offset })
   const discover = useQueueJob(() => api.research.discover({}))
   const distill = useQueueJob(() => api.research.distill({ limit: DISTILL_LIMIT }))
   const [confirm, setConfirm] = useState<'discover' | 'distill' | null>(null)
@@ -154,20 +135,17 @@ export default function Papers() {
           {filtered ? (
             typeof total === 'number' ? (
               <>
-                {q ? `The ${pluralize(total, 'closest match', 'closest matches')} by title and meaning` : `${pluralize(total, 'paper')} in this topic`}. Each shows its one-line summary and
-                the headline result the paper reports.
+                {q ? pluralize(total, 'match', 'matches') : `${pluralize(total, 'paper')} in this topic`}.
               </>
             ) : (
               'Searching…'
             )
           ) : stats.data ? (
             <>
-              <span className="font-semibold text-fg">{formatNumber(stats.data.papers_distilled, 0)}</span> of {formatNumber(stats.data.papers, 0)} papers are summarised into{' '}
-              <span className="font-semibold text-fg">{pluralize(stats.data.claims, 'claim card')}</span> ({formatNumber(stats.data.testable_claims, 0)} testable)
-              {byPaper.size > 0 && <>; {pluralize(byPaper.size, 'paper')} tested here so far</>}. Newest first.
+              {formatNumber(stats.data.papers, 0)} papers · {formatNumber(stats.data.papers_distilled, 0)} summarised · newest first.
             </>
           ) : (
-            'Each paper shows its one-line summary and the headline result it reports.'
+            'Newest first.'
           )}
         </p>
       </section>

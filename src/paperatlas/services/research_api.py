@@ -42,8 +42,8 @@ class DistillRequest(BaseModel):
 
 
 @app.get("/stats", tags=["overview"])
-def get_stats() -> dict[str, Any]:
-    return service.stats()
+def get_stats(project_id: Optional[int] = None) -> dict[str, Any]:
+    return service.stats(project_id)
 
 
 @app.get("/seeds", tags=["topics"])
@@ -62,8 +62,8 @@ class ExplainRequest(BaseModel):
 
 
 @app.get("/topics", tags=["topics"])
-def get_topics(include_archived: bool = False, insights: bool = True) -> list[dict[str, Any]]:
-    topics = list_topics(include_archived)
+def get_topics(include_archived: bool = False, insights: bool = True, project_id: Optional[int] = None) -> list[dict[str, Any]]:
+    topics = list_topics(include_archived, project_id)
     if insights:
         for topic in topics:
             topic["insights"] = topic_insights(topic["id"])
@@ -113,8 +113,9 @@ def get_papers(
     topic: Optional[str] = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    project_id: Optional[int] = None,
 ) -> dict[str, Any]:
-    return service.list_papers(q=q, topic=topic, limit=limit, offset=offset)
+    return service.list_papers(q=q, topic=topic, limit=limit, offset=offset, project_id=project_id)
 
 
 @app.post("/papers/{paper_id:path}/explain", tags=["papers"])
@@ -157,8 +158,9 @@ def get_claims(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     project_id: Optional[int] = None,
+    scoped: bool = Query(False, description="Only claims from the project's research topics"),
 ) -> dict[str, Any]:
-    return service.list_claims(q, category, topic, testable, paper_id, limit, offset, project_id)
+    return service.list_claims(q, category, topic, testable, paper_id, limit, offset, project_id, scoped)
 
 
 @app.get("/claims/{claim_id}", tags=["claims"])

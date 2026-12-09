@@ -1,7 +1,7 @@
 import { autoUpdate, FloatingFocusManager, FloatingPortal, useClick, useDismiss, useFloating, useInteractions, useRole } from '@floating-ui/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from '../lib/router'
 import { api } from '../api/client'
 import { keys, useCancelExperiment, useClaim, useExperiment, useExperiments, useProject, useRerunExperiment, useRetryExperiment } from '../api/queries'
 import { mergeEvents, useEventStream } from '../api/sse'
@@ -499,8 +499,6 @@ function DetailItems({ experiment, reruns }: { experiment: Experiment; reruns: n
         ))}
       </span>,
     ])
-  if (experiment.triage_id)
-    items.push(['From', <Link key="triage" to={`/recommendations?project=${experiment.project_id}&triage=${experiment.triage_id}`}>research scan #{experiment.triage_id}</Link>])
   return (
     <>
       <dl className="mt-2 hidden flex-wrap items-center gap-x-4 gap-y-1.5 text-sm sm:flex">

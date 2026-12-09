@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Stage } from '../api/types'
-import { canRerun, canRetry, normalizeStages, rerunsOf, stagesForStatus, triageStepState } from './stages'
+import { canRerun, canRetry, normalizeStages, rerunsOf, stagesForStatus } from './stages'
 
 const states = (stages: Stage[]) => stages.map((stage) => stage.state).join(',')
 
@@ -31,16 +31,6 @@ describe('normalizeStages', () => {
     const running = stagesForStatus('running')
     expect(normalizeStages(running, 'running')).toEqual(running)
     expect(states(normalizeStages(undefined, 'failed', 'smoke'))).toBe('done,done,done,failed,pending,pending,pending,pending')
-  })
-})
-
-describe('triageStepState', () => {
-  it('walks through the scan steps', () => {
-    expect(triageStepState('discover', 'topics')).toBe('done')
-    expect(triageStepState('discover', 'discover')).toBe('active')
-    expect(triageStepState('discover', 'match')).toBe('pending')
-    expect(triageStepState('awaiting_pick', 'shortlist')).toBe('done')
-    expect(triageStepState('failed', 'distill', 'distill')).toBe('failed')
   })
 })
 

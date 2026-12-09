@@ -17,7 +17,7 @@ from paperatlas.db.schema import Paper, PaperTopic, Project, Topic
 from paperatlas.db.store import PaperStore
 from paperatlas.discovery.config import EngineeringSettings, R2EConfig, load_config
 from paperatlas.discovery.sources import ENGINEERING_SOURCES, Source, build_sources
-from paperatlas.discovery.topics import Reporter, ensure_paper_embeddings, log_reporter
+from paperatlas.discovery.topics import Reporter, application_topic_slug, ensure_paper_embeddings, log_reporter
 
 logger = logging.getLogger(__name__)
 
@@ -227,7 +227,7 @@ def application_topic(project_id: int) -> Optional[str]:
         project = session.get(Project, project_id)
         if project is None or "local_experiments" not in project.profile:
             return None
-        slug = f"app-{project.id}-research"
+        slug = application_topic_slug(project.id)
         topic = session.scalar(select(Topic).where(Topic.slug == slug)) or Topic(slug=slug)
         topic.name = f"{project.name} research"
         topic.description = project.profile.get("description")

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import type { ClaimRelated, ConceptBundle, ConceptNode, RelatedConcept } from '../api/types'
 import { hasRelations, headlineBundle, normalizeRelated, roleLabel, shortEffect, shortName } from '../lib/conceptMap'
 import { sanitizeText } from '../lib/format'

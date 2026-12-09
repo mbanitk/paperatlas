@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Link } from 'react-router'
+import { Link } from '../lib/router'
 import { useMeasureRoofline, useRooflineJobs } from '../api/queries'
 import type { Project, Roofline } from '../api/types'
 import { formatNumber, pluralize } from '../lib/format'

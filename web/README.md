@@ -8,13 +8,12 @@ Stack: Vite + React + TypeScript + Tailwind CSS v4 + React Router + TanStack Que
 
 | Screen | Route | Backend |
 | --- | --- | --- |
-| Overview — stats, *Needs you*, in-progress experiments, live activity, services | `/` | `research/stats`, `lab/experiments`, `lab/triage`, `lab/activity`, `lab/events/stream` |
-| Recommendations — Gate 1 (single / bundle / chain when a claim has prerequisites), linked concepts on each card, “Predicted here” cost-model chip with filter/sort by likelihood, “Needs assets” pre-screen (what the claim needs that the project lacks; “Include needs assets” shows them, picking one warns first), research scan with live progress | `/recommendations` | `lab/projects/{id}/recommendations` (`include_needs_assets`), `lab/projects/{id}/assets`, `POST lab/experiments` (`mode`), `POST lab/projects/{id}/triage`, `lab/triage/{id}/stream` |
-| Experiments — Needs you / Active / All (↻ marks re-runs); search (title, technique, paper, `#id`) and filters for status, claim check, adoption check, technique category and measured change, combined, counted per value, in the URL, one-click clear | `/experiments` | `lab/experiments/search?scope=&q=&status=&verdict=&adoption=&category=&change=&min_change=&change_of=&limit=&offset=` |
-| Experiment detail — stepper (with tune stage and iteration), Gate 2 form + “How we’ll test the paper’s claim” protocol editor + “Predicted on this engine”, Gate 3 claim vs adoption verdicts (predicted range as a band), diagnosis, mechanism counters, tuning, iterations (kept / reverted), re-run (reuse spec or re-plan; re-run of / re-runs links), plan (bundle members, waits for / unlocks), timeline, log, build, runs | `/experiments/:id` | `lab/experiments/{id}` (+ `/spec`, `/spec/decision`, `/decision`, `/cancel`, `/retry`, `/rerun`, `/stream`, `/log`, `/report`) |
-| Research — topics, papers & patents (concept map: reading order, prerequisites, combined results), claim cards (how each concept connects) | `/research/*` | `research/topics`, `research/papers` (+ `POST /{id}/concept-map`), `research/claims`, … |
-| Projects — profiles from `lab.yaml` (incl. `capabilities` and how many claims they hold back), engine roofline (bandwidth gauge, verification cost curve, batched decode, draft vs target; measure with job progress), register, re-profile, re-match (with job progress) | `/projects` | `lab/projects` (+ `POST`, `/{id}/profile`, `/{id}/match`, `/{id}/roofline`), `lab/jobs` |
-| System — service health, job queue | `/system` | `api/services`, `lab/jobs` |
+| Projects (landing page) — one card per research project (inference, artifact cache, software factory, estimator search, …); open a workspace or its settings, register a project | `/` | `lab/projects` (+ `POST`) |
+| Recommendations — Gate 1 (single / bundle / chain when a claim has prerequisites), search and filters, linked concepts on each card, “Predicted here” cost-model chip with filter/sort by likelihood, “Needs assets” pre-screen (what the claim needs that the project lacks; “Include needs assets” shows them, picking one warns first) | `/p/:id/recommendations` | `lab/projects/{id}/recommendations` (`include_needs_assets`), `lab/projects/{id}/assets`, `POST lab/experiments` (`mode`) |
+| Experiments — Needs you / Active / All (↻ marks re-runs); search (title, technique, paper, `#id`) and filters for status, claim check, adoption check, technique category and measured change, combined, counted per value, in the URL, one-click clear | `/p/:id/experiments` | `lab/experiments/search?project_id=&scope=&q=&status=&verdict=&adoption=&category=&change=&min_change=&change_of=&limit=&offset=` |
+| Experiment detail — stepper (with tune stage and iteration), Gate 2 form + “How we’ll test the paper’s claim” protocol editor + “Predicted on this engine”, Gate 3 claim vs adoption verdicts (predicted range as a band), diagnosis, mechanism counters, tuning, iterations (kept / reverted), re-run (reuse spec or re-plan; re-run of / re-runs links), plan (bundle members, waits for / unlocks), timeline, log, build, runs | `/p/:id/experiments/:id` | `lab/experiments/{id}` (+ `/spec`, `/spec/decision`, `/decision`, `/cancel`, `/retry`, `/rerun`, `/stream`, `/log`, `/report`) |
+| Research — topics, papers & patents (concept map: reading order, prerequisites, combined results), claim cards (how each concept connects) | `/p/:id/research/*` | `research/topics`, `research/papers` (+ `POST /{id}/concept-map`), `research/claims` — all take `project_id` (claims with `scoped=true`), … |
+| Project settings — profile from `lab.yaml` (incl. `capabilities` and how many claims they hold back), engine roofline (bandwidth gauge, verification cost curve, batched decode, draft vs target; measure with job progress), re-profile, re-match (with job progress) | `/p/:id/settings` | `lab/projects/{id}` (+ `/profile`, `/match`, `/roofline`), `lab/jobs` |
 
 ## Run
 
@@ -31,12 +30,24 @@ cd web && npm run build
 
 Checks: `npm run typecheck`, `npm test` (vitest, pure helpers in `src/lib`), `npm run build`.
 
+## Main-page density
+
+`/` lists the projects. Each project is its own workspace at `/p/:id/` with three tabs — Recommendations, Experiments
+and Research — all scoped to that project; the header's project selector switches workspaces (or goes back to all
+projects). Old unscoped links (`/recommendations`, `/experiments/:id`, `/research/*`) redirect into the right workspace.
+Service outages still appear globally.
+
+Keep decisions, measured outcomes and blockers visible. Put secondary information behind existing
+disclosures; engine measurements and configuration live in project settings.
+Recommendation and claim filters collapse at every screen size; active filters stay visible as removable
+chips. Claim facts and match rationale live in Evidence; Explain retains the full explanation and diagrams.
+Topic lists show a summary, recent paper count and reading links; detailed charts stay on the topic page.
+
 ## Demo data
 
 `web/dev/seed_demo.py` loads realistic fixtures (project `inference-lab` with a measured roofline, 8 topics, 13 papers incl. a patent,
 29 claim cards with explainers (four with the v2 plain-language layer — primer, headline result, before/after
-flow — and the rest v1, to exercise the fallback), concept maps with typed links and combined results, matches with blockers and cost-model predictions (likely / marginal / unlikely), a
-research scan waiting at Gate 1, and experiments in every interesting state — awaiting approval, building,
+flow — and the rest v1, to exercise the fallback), concept maps with typed links and combined results, matches with blockers and cost-model predictions (likely / marginal / unlikely), and experiments in every interesting state — awaiting approval, building,
 running, awaiting decision with a judged verdict and HTML report, merged, failed, a chain (prerequisite awaiting
 approval → dependent blocked), a blocked dependent whose prerequisite was not merged, a bundle, and three protocol v2
 experiments (Gate 2 with a paper baseline/workload/knobs/counters, Gate 3 after two iterations, one tuning, one that kept
@@ -53,7 +64,7 @@ PAPERATLAS_GATEWAY_PORT=8200 PAPERATLAS_RESEARCH_PORT=8201 PAPERATLAS_LAB_PORT=8
   .venv/bin/paperatlas services up --only research lab gateway
 ```
 
-Without a worker, gate buttons simply queue jobs (visible on the System page); nothing is built or benchmarked.
+Without a worker, gate buttons simply queue jobs; nothing is built or benchmarked.
 
 ## Layout
 

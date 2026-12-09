@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useProjectId, useSearchParams } from '../../lib/router'
 import { useCategories, useClaims, useProjects, useTopics } from '../../api/queries'
 import type { Claim, Project } from '../../api/types'
 import { NeedsAssetsNote } from '../../components/Assets'
@@ -40,15 +40,17 @@ export default function Claims() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const q = useDebounced(search.trim(), 450)
   const categories = useCategories()
-  const topics = useTopics()
+  const topics = useTopics(false, useProjectId())
+  const projectId = useProjectId()
   const projects = useProjects()
-  const project = projects.data?.[0]
+  const project = projects.data?.find((item) => item.id === projectId)
   const claims = useClaims({
     q: q || undefined,
     category: category || undefined,
     topic: topic || undefined,
     testable: testable === '' ? undefined : testable === 'true',
-    project_id: project?.id,
+    project_id: projectId,
+    scoped: true,
     limit: LIMIT,
     offset: q ? 0 : offset,
   })
@@ -99,7 +101,6 @@ export default function Claims() {
             </div>
           </div>
           <Button
-            className="md:hidden"
             onClick={() => setFiltersOpen((value) => !value)}
             aria-expanded={filtersOpen}
             aria-controls="claim-filters"
@@ -107,12 +108,12 @@ export default function Claims() {
           >
             Filters{activeFilters.length > 0 && <span className="tabular-nums"> ({activeFilters.length})</span>}
           </Button>
-          <div id="claim-filters" className={cx('w-full flex-wrap items-end gap-3 md:flex md:w-auto', filtersOpen ? 'grid grid-cols-1 sm:grid-cols-3' : 'hidden')}>
+          <div id="claim-filters" className={cx('w-full gap-3', filtersOpen ? 'grid grid-cols-1 sm:grid-cols-3' : 'hidden')}>
             <div>
               <label htmlFor="claim-category" className="label">
                 Category
               </label>
-              <select id="claim-category" className="input md:w-48" value={category} onChange={(e) => update({ category: e.target.value || null })}>
+              <select id="claim-category" className="input" value={category} onChange={(e) => update({ category: e.target.value || null })}>
                 <option value="">All categories</option>
                 {categories.data?.map((item) => (
                   <option key={item} value={item}>
@@ -125,7 +126,7 @@ export default function Claims() {
               <label htmlFor="claim-topic" className="label">
                 Topic
               </label>
-              <select id="claim-topic" className="input md:w-56" value={topic} onChange={(e) => update({ topic: e.target.value || null })}>
+              <select id="claim-topic" className="input" value={topic} onChange={(e) => update({ topic: e.target.value || null })}>
                 <option value="">All topics</option>
                 {topics.data?.map((item) => (
                   <option key={item.slug} value={item.slug}>
@@ -138,7 +139,7 @@ export default function Claims() {
               <label htmlFor="claim-testable" className="label">
                 Testable
               </label>
-              <select id="claim-testable" className="input md:w-36" value={testable} onChange={(e) => update({ testable: e.target.value || null })}>
+              <select id="claim-testable" className="input" value={testable} onChange={(e) => update({ testable: e.target.value || null })}>
                 <option value="">Any</option>
                 <option value="true">Testable</option>
                 <option value="false">Not testable</option>

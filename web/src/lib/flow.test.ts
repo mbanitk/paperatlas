@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FlowDiagramData } from '../api/types'
-import { assignLayers, compareFlows, FULL_METRICS, labelGap, layoutFlow, sanitizeDiagram, VERTICAL_METRICS, wrapLabel, type FlowLayout } from './flow'
+import { assignLayers, compareFlows, FULL_METRICS, labelGap, layoutFlow, sanitizeDiagram, VERTICAL_METRICS, type FlowLayout } from './flow'
 import { containsPoint, intersects, samplePath, type Rect } from './geometry'
 
 const node = (id: string, kind = 'step', highlight = false) => ({ id, label: id.toUpperCase(), kind, highlight })
@@ -311,13 +311,5 @@ describe('compareFlows', () => {
       expect(sideBySide.before.nodeWidth).toBe(sideBySide.after.nodeWidth)
       for (const layout of [stacked.before, stacked.after, sideBySide.before, sideBySide.after]) expect(collisions(layout)).toEqual([])
     }
-  })
-})
-
-describe('wrapLabel', () => {
-  it('wraps on words and truncates long labels', () => {
-    expect(wrapLabel('Confidence gate', 14)).toEqual(['Confidence', 'gate'])
-    expect(wrapLabel('WB: idx+codebook', 14)).toEqual(['WB:', 'idx+codebook'])
-    expect(wrapLabel('Extremely long label that keeps going', 10, 2)).toEqual(['Extremely', 'long labe…'])
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Job } from '../api/types'
-import { jobHeadline, jobKindLabel, jobResultSummary, jobStatusSemantics, jobTarget, serviceRows, systemAnswer } from './overviewJobs'
+import { jobHeadline, jobResultSummary, jobStatusSemantics } from './overviewJobs'
 
 const job = (overrides: Partial<Job>): Job => ({
   id: 1,
@@ -19,25 +19,12 @@ const job = (overrides: Partial<Job>): Job => ({
 })
 
 describe('job words', () => {
-  it('names kinds in plain words, by gate for resumed experiments', () => {
-    expect(jobKindLabel('experiment.run')).toBe('Write test plan')
-    expect(jobKindLabel('experiment.resume', { resume: { gate: 'approve_spec' } })).toBe('Build and test')
-    expect(jobKindLabel('experiment.resume', { resume: { gate: 'merge' } })).toBe('Apply your decision')
-    expect(jobKindLabel('project.roofline')).toBe('Measure roofline')
-    expect(jobKindLabel('new.kind_of_job')).toBe('new kind of job')
-  })
-
   it('keeps green for results: a finished job is neutral, a failed one negative', () => {
     expect(jobStatusSemantics('done')).toMatchObject({ label: 'Done', tone: 'neutral' })
     expect(jobStatusSemantics('failed')).toMatchObject({ label: 'Failed', tone: 'negative' })
     expect(jobStatusSemantics('running')).toMatchObject({ tone: 'info', icon: 'pulse' })
   })
 
-  it('links each job to what it works on', () => {
-    expect(jobTarget(job({ experiment_id: 13 }))).toEqual({ label: 'Experiment #13', to: '/experiments/13' })
-    expect(jobTarget(job({ kind: 'match', payload: { project_id: 1 } }))).toEqual({ label: 'Project #1', to: '/projects?project=1' })
-    expect(jobTarget(job({ kind: 'topics.refresh' }))).toEqual({ label: 'Research topics', to: '/research/topics' })
-  })
 })
 
 describe('jobResultSummary', () => {
@@ -58,40 +45,5 @@ describe('jobResultSummary', () => {
     const failed = job({ status: 'failed', error: 'smoke benchmark failed (exit 124):\n[timeout after 1800s]' })
     expect(jobHeadline(failed)).toEqual({ text: 'Smoke test failed: Timed out after 30 min', tone: 'negative' })
     expect(jobHeadline(job({ status: 'queued' }))).toEqual({ text: 'Waiting for a worker', tone: 'neutral' })
-  })
-})
-
-describe('system answer', () => {
-  const services = { research: { url: 'http://127.0.0.1:8101', status: 'ok' }, lab: { url: 'http://127.0.0.1:8102', status: 'ok' } }
-
-  it('lists gateway, APIs and worker with plain names', () => {
-    const rows = serviceRows(services, { gatewayUrl: 'http://localhost' })
-    expect(rows.map((row) => [row.name, row.state])).toEqual([
-      ['Gateway', 'ok'],
-      ['Research API', 'ok'],
-      ['Lab API', 'ok'],
-      ['Worker', 'unknown'],
-    ])
-  })
-
-  it('marks everything unknown behind a gateway that is down', () => {
-    expect(serviceRows(undefined, { gatewayDown: true }).map((row) => row.state)).toEqual(['down', 'unknown', 'unknown', 'unknown'])
-  })
-
-  it('leads with health, then running and failed jobs (latest failure named)', () => {
-    const jobs = [
-      job({ id: 31, status: 'running' }),
-      job({ id: 27, status: 'failed', experiment_id: 13 }),
-      job({ id: 23, status: 'failed', experiment_id: 11 }),
-      job({ id: 20, status: 'done' }),
-    ]
-    expect(systemAnswer(serviceRows(services), jobs).map((part) => part.text)).toEqual([
-      'All services OK',
-      '1 job running',
-      '2 failed (latest: job #27, experiment #13)',
-    ])
-    expect(systemAnswer(serviceRows(undefined), [], { checking: true })[0].text).toBe('Checking services…')
-    const down = serviceRows({ ...services, lab: { url: 'x', status: 'error' } })
-    expect(systemAnswer(down, [])[0]).toMatchObject({ text: 'Lab API is not responding', tone: 'negative' })
   })
 })

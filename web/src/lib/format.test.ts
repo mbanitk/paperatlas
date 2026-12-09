@@ -14,7 +14,6 @@ import {
   formatWorkload,
   humanizeMetric,
   isMissing,
-  orMissing,
   parseMath,
   relativeTime,
   roundNumbersInText,
@@ -125,14 +124,10 @@ describe('formatSigned', () => {
     expect(formatSigned(null)).toBe('—')
   })
 })
-
 describe('missing values', () => {
   it('writes them plainly', () => {
     expect(formatClaimed(null)).toBe('Paper gives no number')
     expect(formatClaimed(41)).toBe('Paper reports +41%')
-    expect(orMissing(null)).toBe('Not reported')
-    expect(orMissing('—')).toBe('Not reported')
-    expect(orMissing(0)).toBe(0)
     expect(isMissing('  ')).toBe(true)
     expect(isMissing('n/a')).toBe(false)
   })

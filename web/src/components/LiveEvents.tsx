@@ -33,30 +33,25 @@ const STAGE_QUERY_GROUPS: Record<string, string[]> = {
 
 /**
  * One app-wide subscription to /api/lab/events/stream?after=-1: feeds the activity list and invalidates
- * cached queries touched by new events (experiments, triage, stats, jobs and the research lists/details per stage).
+ * cached queries touched by new events (experiments, stats, jobs and the research lists/details per stage).
  */
 export function LiveEventsProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const activity = useActivity(50)
   const [streamed, setStreamed] = useState<LabEvent[]>([])
-  const pending = useRef<{ keys: Set<string>; experiments: Set<number>; triage: Set<number> }>({
-    keys: new Set(),
-    experiments: new Set(),
-    triage: new Set(),
-  })
+  const pending = useRef<{ keys: Set<string>; experiments: Set<number> }>({ keys: new Set(), experiments: new Set() })
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
   const flushInvalidations = useCallback(() => {
-    const { keys: groups, experiments, triage } = pending.current
-    pending.current = { keys: new Set(), experiments: new Set(), triage: new Set() }
+    const { keys: groups, experiments } = pending.current
+    pending.current = { keys: new Set(), experiments: new Set() }
     for (const group of groups) client.invalidateQueries({ queryKey: [group] })
     for (const id of experiments) {
       client.invalidateQueries({ queryKey: keys.experiment(id), exact: true })
       client.invalidateQueries({ queryKey: keys.experimentLog(id) })
     }
-    for (const id of triage) client.invalidateQueries({ queryKey: keys.triage(id) })
   }, [client])
 
   const onEvents = useCallback(
@@ -69,10 +64,6 @@ export function LiveEventsProvider({ children }: { children: ReactNode }) {
         if (event.experiment_id) {
           target.experiments.add(event.experiment_id)
           target.keys.add('experiments')
-        }
-        if (event.triage_id) {
-          target.triage.add(event.triage_id)
-          target.keys.add('triage')
         }
         for (const group of STAGE_QUERY_GROUPS[event.stage] ?? []) target.keys.add(group)
       }

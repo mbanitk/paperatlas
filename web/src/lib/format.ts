@@ -5,11 +5,6 @@ export function humanize(value: string | null | undefined): string {
   return value.replace(/_/g, ' ')
 }
 
-export function titleCase(value: string | null | undefined): string {
-  const text = humanize(value)
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 /** `+12.3%` / `−4.0%`; `—` for missing values. */
 export function formatPct(value: number | null | undefined, digits = 1, signed = true): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
@@ -166,11 +161,6 @@ export function isMissing(value: unknown): boolean {
   if (typeof value === 'number') return !Number.isFinite(value)
   if (typeof value === 'string') return !value.trim() || /^[—–-]+$/.test(value.trim())
   return false
-}
-
-/** The value, or a plain phrase ("Not reported") when it's missing. */
-export function orMissing<T>(value: T | null | undefined, fallback: string = MISSING.value): T | string {
-  return isMissing(value) ? fallback : (value as T)
 }
 
 function trimNumber(value: number, digits: number): string {

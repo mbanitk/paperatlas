@@ -79,11 +79,6 @@ export function topicDisplayNames(topics: TopicNameInput[]): Map<string, string>
   return names
 }
 
-/** Display name of one topic, using the others to keep names unique. */
-export function displayTopicName(topic: TopicNameInput, all: TopicNameInput[] = [topic]): string {
-  return topicDisplayNames(all.some((item) => item.slug === topic.slug) ? all : [...all, topic]).get(topic.slug) ?? topicPhrase(topic)
-}
-
 /** The scanner's placeholder description ("Recent work in 'X' about a, b, c."), which says nothing new. */
 export function isAutoDescription(text: string | null | undefined): boolean {
   return !!text && /^recent work in ['‘"].+['’"] about /i.test(text.trim())
@@ -149,37 +144,6 @@ export function trendReasons(topic: Pick<Topic, 'stats' | 'insights'>): string[]
   if (insights?.upvotes) reasons.push(`${formatNumber(insights.upvotes, 0)} Hugging Face upvotes`)
   if (insights?.citations) reasons.push(`${pluralize(insights.citations, 'citation')}`)
   return reasons
-}
-
-export interface TopicsAnswer {
-  lead: Topic
-  leadName: string
-  leadMomentum: string | null
-  leadTestable: number
-  /** Topic with the most papers in the latest month, when it isn't the leader. */
-  busiest: Topic | null
-  busiestName: string | null
-  busiestPapers: number
-  seeds: number
-}
-
-/** The Topics page's bottom line: what leads, and what is growing fastest. */
-export function topicsAnswer(topics: Topic[], names: Map<string, string>, now: Date = new Date()): TopicsAnswer | null {
-  if (!topics.length) return null
-  const ranked = [...topics].sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER))
-  const lead = ranked[0]
-  const latest = (topic: Topic) => monthlyMomentum(topic.insights?.monthly, now).latest?.papers ?? 0
-  const busiest = ranked.reduce((best, topic) => (latest(topic) > latest(best) ? topic : best), lead)
-  return {
-    lead,
-    leadName: names.get(lead.slug) ?? topicPhrase(lead),
-    leadMomentum: momentumText(monthlyMomentum(lead.insights?.monthly, now)),
-    leadTestable: testableClaims(lead.insights).testable,
-    busiest: busiest === lead ? null : busiest,
-    busiestName: busiest === lead ? null : (names.get(busiest.slug) ?? topicPhrase(busiest)),
-    busiestPapers: latest(busiest),
-    seeds: new Set(topics.map((topic) => topic.seed).filter(Boolean)).size,
-  }
 }
 
 // ---- sources -------------------------------------------------------------------------------------------

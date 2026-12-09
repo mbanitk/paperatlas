@@ -9,6 +9,7 @@ from sqlalchemy import select
 from paperatlas.db.engine import session_scope
 from paperatlas.db.schema import Claim, Concept, Paper, PaperTopic, Project, Topic
 from paperatlas.discovery.ranking import application_topic
+from paperatlas.discovery.topics import list_topics
 from paperatlas.lab import applications, service
 from paperatlas.lab.profiler import get_project, register_project
 from paperatlas.tests.conftest import bench_results
@@ -109,6 +110,16 @@ def test_application_intake_never_replaces_inference_topics_or_enqueues_build(ap
     local = match_project(project.id, use_llm=False)
     assert [(m["claim_id"], m["target_metric"]) for m in local] == [(ids[0], "work_ms")]
     assert [m["claim_id"] for m in match_project(other.id, use_llm=False)] == [ids[1]]
+
+    with session_scope() as session:
+        inference = session.scalar(select(Topic.id).where(Topic.slug == "inference"))
+        session.add(PaperTopic(topic_id=inference, paper_id="existing-paper"))
+    for pid, paper, claim, topic in ((app["id"], "app-paper", ids[0], slug), (other.id, "existing-paper", ids[1], "inference")):
+        assert [t["slug"] for t in list_topics(project_id=pid)] == [topic]
+        assert [p["paper_id"] for p in service.list_papers(project_id=pid)["items"]] == [paper]
+        assert [c["id"] for c in service.list_claims(project_id=pid, scoped=True)["items"]] == [claim]
+        assert service.stats(pid)["claims"] == 1
+    assert len(service.list_claims(project_id=app["id"])["items"]) == 2
 
 
 def test_global_lock_and_host_pressure_prevent_dispatch(app, tmp_path, monkeypatch):

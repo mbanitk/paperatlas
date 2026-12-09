@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useParams } from '../../lib/router'
 import { useExperiments, useExplainPaper, useGenerateConceptMap, usePaper } from '../../api/queries'
 import type { Author, ConceptMap, ConceptNode, PaperDetail } from '../../api/types'
 import { CategoryChip, DocTypeChip, OutcomeBadge, StatusChip } from '../../components/Badges'
