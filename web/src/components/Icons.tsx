@@ -62,6 +62,11 @@ export const SearchIcon = (p: IconProps) => (
     <path d="M10.5 10.5L14 14" />
   </Svg>
 )
+export const FilterIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2 3h12L9.5 8.5V12l-3 1.5v-5z" />
+  </Svg>
+)
 export const ChevronDown = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 6l4 4 4-4" />

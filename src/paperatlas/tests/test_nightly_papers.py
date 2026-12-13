@@ -1,5 +1,4 @@
 import json
-import subprocess
 from datetime import date
 
 import pytest
@@ -39,37 +38,37 @@ def observation():
 
 
 def test_freeze_before_dispatch_and_reconcile(tmp_path, monkeypatch):
-    root, trials = tmp_path / "papers", tmp_path / "apps"
+    root = tmp_path / "papers"
     night = date(2026, 1, 1)
-    monkeypatch.setattr(m, "_snapshot", lambda _: {"findings": {"experiment:1": observation()}})
+    monkeypatch.setattr(m, "_snapshot", lambda: {"findings": {"experiment:1": observation()}})
     edition = {"drafts": [draft().model_dump()], "shortfall_reason": "Only one independent target."}
     source = tmp_path / "drafts.json"
     source.write_text(json.dumps(edition))
-    m.nightly("brief", night, root, trials)
-    report = m.nightly("register", night, root, trials, source)
+    m.nightly("brief", night, root)
+    report = m.nightly("register", night, root, source)
     assert report["followups"] == [{"status": "preregistered"}]
     attempts = []
 
-    def dispatch(d, row, study, trials, runner):
+    def dispatch(d, row, study):
         attempts.append(study)
         return {"status": "measured", "assessment": "inconclusive", "measurements": row["findings"]}
 
     monkeypatch.setattr(m, "_followup", dispatch)
-    m.nightly("run", night, root, trials)
-    m.nightly("run", night, root, trials)
+    m.nightly("run", night, root)
+    m.nightly("run", night, root)
     assert attempts == ["nightly-paper-2026-01-01-1"]
     assert "inconclusive" in (root / str(night) / "paper-1.md").read_text()
     edition["drafts"][0]["threshold_pct"] = -55
     source.write_text(json.dumps(edition))
     with pytest.raises(ValueError, match="preregistered"):
-        m.nightly("register", night, root, trials, source)
+        m.nightly("register", night, root, source)
     tomorrow = date(2026, 1, 2)
-    packet = m.nightly("brief", tomorrow, root, trials)
+    packet = m.nightly("brief", tomorrow, root)
     carry = packet["findings"]["followup:2026-01-01:1"]
     assert carry["target"] is None and carry["workload"] == "serial"
     assert "experiment:1" in carry["warnings"][0]
     with pytest.raises(ValueError, match="duplicate"):
-        m.nightly("register", tomorrow, root, trials, source)
+        m.nightly("register", tomorrow, root, source)
 
 
 def test_disallowed_workload_or_missing_citation_is_not_a_runnable_protocol():
@@ -112,18 +111,9 @@ def test_methods_review_can_reject_an_otherwise_valid_draft():
     assert not result.drafts and "No identifiable comparison" in result.shortfall_reason
 
 
-def test_pinned_app_runner_rejects_a_stale_job(tmp_path, monkeypatch):
-    path = tmp_path / "2" / "key" / "receipt.json"
-    path.parent.mkdir(parents=True)
-    target = {"flag": "policy", "workload": "mixed", "metric": "hit_rate"}
-    path.write_text(json.dumps({"project": "cache", "study_id": "older-study", "trial": target, "status": "measured"}))
-    monkeypatch.setenv("PYTHONPATH", "/other/revision")
-
-    def run(argv, **kwargs):
-        assert "PYTHONPATH" not in kwargs["env"]
-        assert argv[0] == "/pinned/runner" and "--study-id" in argv
-        return subprocess.CompletedProcess(argv, 0, json.dumps({"runs": [{"receipt": str(path)}]}))
-
-    monkeypatch.setattr(subprocess, "run", run)
-    with pytest.raises(ValueError, match="mismatched"):
-        m._followup(draft(), {"project": "cache", "target": target}, "new-study", tmp_path, "/pinned/runner")
+def test_legacy_application_target_cannot_dispatch():
+    row = {**observation(), "target": {"flag": "policy", "workload": "serial", "metric": "hit_rate"}}
+    with pytest.raises(ValueError, match="registered workload"):
+        m._validate(m.Edition(drafts=[draft()], shortfall_reason="One target."), {"experiment:1": row}, [])
+    with pytest.raises(ValueError, match="inference experiment"):
+        m._followup(draft(), row, "new-study")

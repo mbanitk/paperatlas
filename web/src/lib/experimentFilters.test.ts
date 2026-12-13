@@ -5,7 +5,6 @@ import {
   filterChips,
   hasActiveFilters,
   parseFilters,
-  parseTab,
   searchParams,
   toggleValue,
   writeFilters,
@@ -26,8 +25,6 @@ describe('experiment list filters', () => {
       category: ['kv_cache'],
     })
     expect(parseFilters(url('change=loss&min_change=2.5&change_of=adoption'))).toMatchObject({ change: 'loss', minChange: 2.5, changeOf: 'adoption' })
-    expect(parseTab(url('tab=all'))).toBe('all')
-    expect(parseTab(url('tab=nope'))).toBe('needs_you')
   })
 
   it('writes filters to the URL, keeps other keys and goes back to page 1', () => {
@@ -38,11 +35,11 @@ describe('experiment list filters', () => {
     expect(writeFilters(next, EMPTY_FILTERS).toString()).toBe('tab=all&project=2')
   })
 
-  it('sends the tab as the scope and comma-joined values to the API', () => {
+  it('searches all experiments with comma-joined filter values', () => {
     const filters: ExperimentFilters = { ...EMPTY_FILTERS, q: '#12', verdict: ['reproduced', 'partial'], category: ['quantization'] }
-    expect(searchParams(filters, 'needs_you', { project_id: 1, limit: 50, offset: 0 })).toEqual({
+    expect(searchParams(filters, { project_id: 1, limit: 50, offset: 0 })).toEqual({
       project_id: 1,
-      scope: 'needs_you',
+      scope: 'all',
       q: '#12',
       status: undefined,
       verdict: 'reproduced,partial',
@@ -55,8 +52,8 @@ describe('experiment list filters', () => {
       offset: 0,
     })
     // Which check the change applies to only matters with a change filter.
-    expect(searchParams({ ...EMPTY_FILTERS, changeOf: 'adoption' }, 'all', { limit: 50, offset: 0 }).change_of).toBeUndefined()
-    expect(searchParams({ ...EMPTY_FILTERS, minChange: 0, changeOf: 'adoption' }, 'all', { limit: 50, offset: 0 })).toMatchObject({ min_change: 0, change_of: 'adoption' })
+    expect(searchParams({ ...EMPTY_FILTERS, changeOf: 'adoption' }, { limit: 50, offset: 0 }).change_of).toBeUndefined()
+    expect(searchParams({ ...EMPTY_FILTERS, minChange: 0, changeOf: 'adoption' }, { limit: 50, offset: 0 })).toMatchObject({ min_change: 0, change_of: 'adoption' })
   })
 
   it('describes the measured change in words', () => {

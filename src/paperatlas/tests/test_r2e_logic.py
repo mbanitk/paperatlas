@@ -65,6 +65,22 @@ def test_metric_mapping_and_blockers():
     assert blockers_for(ClaimStub(), {"cuda": False}, topic_needs_cluster=False) == ["needs CUDA", "needs a GPU cluster"]
 
 
+def test_standalone_profile_is_rejected_before_running_commands(tmp_path, monkeypatch):
+    import yaml
+
+    from paperatlas.lab import profiler
+
+    (tmp_path / "lab.yaml").write_text(yaml.safe_dump({**PROFILE, "local_experiments": []}))
+
+    def unexpected_command(*args, **kwargs):
+        pytest.fail("an unsupported profile must not execute project commands")
+
+    monkeypatch.setattr(profiler, "list_techniques", unexpected_command)
+    monkeypatch.setattr(profiler, "_git", unexpected_command)
+    with pytest.raises(profiler.ProfileError, match="no longer supported"):
+        profiler.read_profile(tmp_path)
+
+
 def _claim(**overrides):
     return {
         "technique": "Draft tokens with n-gram lookup",

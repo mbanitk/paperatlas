@@ -30,7 +30,7 @@ function ProjectWorkspace() {
   if (projects.isLoading) return <Loading label="Loading project…" />
   if (projects.data && !projects.data.some((project) => project.id === projectId)) {
     return (
-      <EmptyState title="Project not found" action={<Link to="/">All projects</Link>}>
+      <EmptyState title="Project not found" action={<Link to="/">Go to workspace</Link>}>
         There’s no project #{String(projectId ?? '')}. It may have been removed.
       </EmptyState>
     )
@@ -75,7 +75,7 @@ export default function App() {
             </Route>
             <Route path="settings" element={<ProjectSettings />} />
           </Route>
-          {['recommendations', 'experiments/*', 'research/*'].map((path) => (
+          {['recommendations', 'experiments/*', 'research/*', 'settings'].map((path) => (
             <Route key={path} path={path} element={<LegacyRedirect />} />
           ))}
           <Route path="projects" element={<Navigate to="/" replace />} />

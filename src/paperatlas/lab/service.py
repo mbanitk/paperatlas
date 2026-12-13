@@ -27,7 +27,6 @@ from paperatlas.db.schema import (
     Triage,
     Verdict,
 )
-from paperatlas.discovery.topics import project_topic_ids
 from paperatlas.distill.relations import paper_concept_map, prerequisite_chain, related_for_claims
 from paperatlas.lab.events import emit, enqueue, event_dict, events_since
 from paperatlas.lab.judge import ADOPTION_VERDICTS as ADOPTION_RENAMES
@@ -230,7 +229,7 @@ def list_claims(
         if paper_id:
             query = query.where(Claim.paper_id == paper_id)
         if scoped and project_id is not None:
-            query = query.where(Claim.paper_id.in_(_project_papers(session, project_id)))
+            query = query.where(Claim.paper_id.in_(_project_papers()))
         if topic:
             query = query.join(PaperTopic, PaperTopic.paper_id == Claim.paper_id).join(
                 Topic, Topic.id == PaperTopic.topic_id
@@ -276,7 +275,7 @@ def list_papers(
             query = query.where(Paper.paper_id.in_(ids))
             offset = 0
         if project_id is not None:
-            query = query.where(Paper.paper_id.in_(_project_papers(session, project_id)))
+            query = query.where(Paper.paper_id.in_(_project_papers()))
         if topic:
             query = (
                 query.join(PaperTopic, PaperTopic.paper_id == Paper.paper_id)
@@ -349,8 +348,8 @@ def get_paper(paper_id: str) -> dict[str, Any]:
     return data
 
 
-def _project_papers(session: Any, project_id: int) -> Any:
-    return select(PaperTopic.paper_id).where(PaperTopic.topic_id.in_(project_topic_ids(session, project_id)))
+def _project_papers() -> Any:
+    return select(PaperTopic.paper_id)
 
 
 def stats(project_id: Optional[int] = None) -> dict[str, Any]:
@@ -366,8 +365,7 @@ def stats(project_id: Optional[int] = None) -> dict[str, Any]:
             verdict_query = verdict_query.join(Experiment, Experiment.id == Verdict.experiment_id).where(
                 Experiment.project_id == project_id
             )
-            topics = select(func.count()).where(Topic.id.in_(project_topic_ids(session, project_id, current=True)))
-            in_scope = _project_papers(session, project_id)
+            in_scope = _project_papers()
             papers = papers.where(Paper.paper_id.in_(in_scope))
             claims = claims.where(Claim.paper_id.in_(in_scope))
         experiments = dict(session.execute(experiment_query).all())
@@ -577,9 +575,6 @@ def create_experiments(
         project = session.get(Project, project_id)
         if project is None:
             raise ServiceError(f"project {project_id} not found", 404)
-        if "local_experiments" in project.profile:
-            raise ServiceError("This application owns its experiment queue. Review a paper-linked configuration in "
-                               "its lab.yaml and use `r2e application-run`; the coding-agent builder is not used.", 409)
         step_experiment: list[tuple[int, bool]] = []
         for step in steps:
             claim_id = step["claim_id"]
@@ -963,9 +958,9 @@ def search_experiments(
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """One page of experiments (newest first) matching every filter, the total, and facet counts.
+    """One page of experiments ordered by latest run start (creation time if never run), newest first.
 
-    Filters combine with AND; the values within one filter with OR. `scope` is the list tab (needs_you, active or
+    Filters combine with AND; the values within one filter with OR. `scope` restricts the statuses (needs_you, active or
     all). The measured change applies to the claim check (`median_delta_pct`) or the adoption check
     (`adoption_median_delta_pct`): `change` keeps gains (> 0) or losses (< 0) only and `min_change_pct` sets the
     minimum size (with a direction, at least +x% or −x%; alone, x% either way); experiments without that measured
@@ -1049,12 +1044,18 @@ def search_experiments(
         ).one()
         return {"needs_you": needs, "active": active, "all": total}
 
+    latest_runs = (
+        select(Run.experiment_id, func.max(Run.started_at).label("started_at"))
+        .group_by(Run.experiment_id)
+        .subquery()
+    )
     with session_scope() as session:
         total = session.scalar(joined(select(func.count())).where(*where()))
         rows = session.execute(
-            joined(select(Experiment, Claim, Concept, Paper, Verdict))
+            joined(select(Experiment, Claim, Concept, Paper, Verdict, latest_runs.c.started_at))
+            .outerjoin(latest_runs, latest_runs.c.experiment_id == Experiment.id)
             .where(*where())
-            .order_by(Experiment.id.desc())
+            .order_by(func.coalesce(latest_runs.c.started_at, Experiment.created_at).desc(), Experiment.id.desc())
             .limit(limit)
             .offset(offset)
         ).all()
@@ -1062,7 +1063,10 @@ def search_experiments(
             "total": total,
             "limit": limit,
             "offset": offset,
-            "items": [experiment_summary(*row) for row in rows],
+            "items": [
+                {**experiment_summary(experiment, claim, concept, paper, verdict), "last_run_at": _iso(started_at)}
+                for experiment, claim, concept, paper, verdict, started_at in rows
+            ],
             "facets": {
                 "scope": scope_counts(where(without="scope")),
                 "status": facet(Experiment.status, "status", ALL_STATUSES),

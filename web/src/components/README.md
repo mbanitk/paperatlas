@@ -155,7 +155,7 @@ not in the bar.
 - Toasts sit top-centre below 640 px and bottom-right above `--action-bar-h` from 640 px up. Error toasts
   stay until they're dismissed.
 - Below 768 px the header shows the current section, a **Needs you N** pill (linking to
-  `/experiments?tab=needs_you`) and a **Menu** button that lists all 6 sections. Hash links (`/experiments/6#gate`)
+  the experiment list filtered to rows awaiting approval or a decision) and a **Menu** button that lists the sections. Hash links (`/experiments/6#gate`)
   scroll below the header.
 
 ## `lib/semantics.ts`

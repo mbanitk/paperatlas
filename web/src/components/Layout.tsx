@@ -8,11 +8,11 @@ const NAV = [
   { to: '/recommendations', label: 'Recommendations', end: false },
   { to: '/experiments', label: 'Experiments', end: false },
   { to: '/research', label: 'Research', end: false },
+  { to: '/settings', label: 'Settings', end: false },
 ]
 
 function currentSection(pathname: string) {
   const path = pathname.replace(/^\/p\/[^/]+/, '')
-  if (path === '/settings') return { label: 'Settings' }
   return NAV.find((item) => path === item.to || path.startsWith(`${item.to}/`))
 }
 
@@ -80,7 +80,7 @@ function NeedsYouPill({ count }: { count: number }) {
   if (count <= 0) return null
   return (
     <Link
-      to="/experiments?tab=needs_you"
+      to="/experiments?status=awaiting_approval,awaiting_decision"
       aria-label={`${count} ${count === 1 ? 'decision needs' : 'decisions need'} you`}
       className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-caution-emphasis bg-caution-subtle px-2.5 text-xs font-semibold whitespace-nowrap text-caution-fg hover:no-underline"
     >
@@ -107,6 +107,8 @@ function navClass(isActive: boolean, compact = false) {
 
 export default function Layout() {
   const projectId = useProjectId()
+  const projects = useProjects()
+  const multipleProjects = (projects.data?.length ?? 0) > 1
   const stats = useStats(projectId)
   const location = useLocation()
   const awaiting = projectId ? (stats.data?.awaiting_you ?? 0) : 0
@@ -179,16 +181,13 @@ export default function Layout() {
       </a>
       <header ref={headerRef} className="sticky top-0 z-(--z-header) border-b border-line bg-canvas/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 sm:px-6 md:gap-4">
-          <NavLink to="/" end className="flex shrink-0 items-center gap-2 py-3 text-fg hover:no-underline" aria-label="PaperAtlas home">
+          <NavLink to="/" end className="flex shrink-0 items-center py-3 text-fg hover:no-underline" aria-label="PaperAtlas home">
             <img src="/favicon.svg" alt="" className="size-7" />
-            <span className="hidden leading-tight lg:block">
-              <span className="block text-sm font-semibold">PaperAtlas</span>
-            </span>
           </NavLink>
 
           {projectId ? (
             <>
-              <ProjectSwitcher projectId={projectId} />
+              {multipleProjects && <ProjectSwitcher projectId={projectId} />}
               {/* Compact header below 768px: current section, "Needs you", and a menu with the sections. */}
               <div className="flex min-w-0 flex-1 items-center justify-end gap-2 md:hidden">
                 <span className="sr-only">{section?.label}</span>
@@ -229,9 +228,11 @@ export default function Layout() {
                   {counter(item.to)}
                 </NavLink>
               ))}
-              <NavLink to="/" end className={({ isActive }) => navClass(isActive, true)}>
-                All projects
-              </NavLink>
+              {multipleProjects && (
+                <NavLink to="/" end className={({ isActive }) => navClass(isActive, true)}>
+                  All projects
+                </NavLink>
+              )}
             </nav>
           </div>
         )}

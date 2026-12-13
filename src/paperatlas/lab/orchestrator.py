@@ -889,12 +889,7 @@ def triage_step(stage: str) -> Callable:
 
 @triage_step("topics")
 def node_topics(state: TriageState, report) -> dict:
-    from paperatlas.discovery.ranking import application_topic
-
     options = state.get("options") or {}
-    if slug := application_topic(state["project_id"]):
-        report("topics", f"Searching the application's research topic: {slug}", None)
-        return {"options": {**options, "topics": [slug]}}
     with session_scope() as session:
         has_topics = session.scalar(select(Topic.id).where(Topic.rank.is_not(None)).limit(1)) is not None
     if options.get("refresh_topics") or not has_topics:

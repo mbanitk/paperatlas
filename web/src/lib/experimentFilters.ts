@@ -8,12 +8,8 @@ import type { AdoptionVerdict, ExperimentStatus, VerdictName } from '../api/type
 import { formatAcronyms, formatSigned, humanize } from './format'
 import { ADOPTION, CLAIM_CHECK, EXPERIMENT_STATUS, VOCAB, sentenceCase } from './semantics'
 
-export type ExperimentTab = 'needs_you' | 'active' | 'all'
 export type ChangeDirection = 'gain' | 'loss'
 export type ChangeCheck = 'claim' | 'adoption'
-
-export const EXPERIMENT_TABS: readonly ExperimentTab[] = ['needs_you', 'active', 'all']
-export const TAB_LABEL: Record<ExperimentTab, string> = { needs_you: VOCAB.needsYou, active: 'Active', all: 'All' }
 
 /** Pipeline order (lab/service.py ALL_STATUSES): in progress first, then finished. */
 export const STATUS_ORDER: readonly ExperimentStatus[] = [
@@ -89,11 +85,6 @@ export function parseFilters(params: URLSearchParams): ExperimentFilters {
   }
 }
 
-export function parseTab(params: URLSearchParams): ExperimentTab {
-  const tab = params.get('tab')
-  return (EXPERIMENT_TABS as readonly string[]).includes(tab ?? '') ? (tab as ExperimentTab) : 'needs_you'
-}
-
 const hasChange = (filters: ExperimentFilters) => filters.change !== null || filters.minChange !== null
 
 /** The URL with these filters (other keys kept); back to the first page. */
@@ -109,11 +100,11 @@ export function writeFilters(current: URLSearchParams, filters: ExperimentFilter
 }
 
 /** Query for `GET /lab/experiments/search`. */
-export function searchParams(filters: ExperimentFilters, tab: ExperimentTab, page: { project_id?: number; limit: number; offset: number }): ExperimentSearchParams {
+export function searchParams(filters: ExperimentFilters, page: { project_id?: number; limit: number; offset: number }): ExperimentSearchParams {
   const join = (values: string[]) => (values.length ? values.join(',') : undefined)
   return {
     project_id: page.project_id,
-    scope: tab,
+    scope: 'all',
     q: filters.q || undefined,
     status: join(filters.status),
     verdict: join(filters.verdict),

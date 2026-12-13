@@ -205,7 +205,7 @@ def _values(values: Optional[list[str]]) -> list[str]:
 @app.get("/experiments/search", tags=["experiments"])
 def search_experiments(
     project_id: Optional[int] = None,
-    scope: Literal["all", "needs_you", "active"] = Query("all", description="list tab: needs_you (a gate waits for you), active or all"),
+    scope: Literal["all", "needs_you", "active"] = Query("all", description="status scope: needs_you (a gate waits for you), active or all"),
     q: Optional[str] = Query(None, max_length=200, description="words in the title, technique, paper or flag; #12 = experiment or claim 12"),
     status: Optional[list[str]] = Query(None, description="experiment statuses, e.g. building,failed,merged"),
     verdict: Optional[list[str]] = Query(None, description="claim check outcomes: reproduced, partial, not_reproduced, regression, inconclusive"),
@@ -217,7 +217,7 @@ def search_experiments(
     limit: int = Query(50, ge=1, le=service.MAX_PAGE),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
-    """Experiments matching every filter (newest first, one page), the total, and per-filter counts (facets)."""
+    """Experiments matching every filter, newest run start first (creation time if never run), with counts."""
     return service.search_experiments(
         project_id,
         scope,

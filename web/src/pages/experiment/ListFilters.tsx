@@ -1,12 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ExperimentSearchResult, FacetCount } from '../../api/types'
-import { CheckIcon, ChevronDown, SearchIcon, XIcon } from '../../components/Icons'
+import { CheckIcon, FilterIcon, SearchIcon, XIcon } from '../../components/Icons'
+import { InfoPopover } from '../../components/Tooltip'
 import { Button, cx, useDebounced } from '../../components/ui'
-import { pluralize } from '../../lib/format'
 import {
   ADOPTION_ORDER,
   STATUS_ORDER,
-  TAB_LABEL,
   VERDICT_ORDER,
   adoptionLabel,
   categoryLabel,
@@ -19,10 +18,7 @@ import {
   type ChangeCheck,
   type ChangeDirection,
   type ExperimentFilters,
-  type ExperimentTab,
 } from '../../lib/experimentFilters'
-
-const OPEN_KEY = 'paperatlas.experiments.filtersOpen'
 
 interface Option {
   value: string
@@ -90,9 +86,7 @@ function OptionGroup({ legend, hint, name, options, selected, onToggle }: {
   )
 }
 
-/** Measured change: direction, minimum size and which check it applies to. */
-function ChangeGroup({ filters, onChange }: { filters: ExperimentFilters; onChange: (next: ExperimentFilters) => void }) {
-  const id = useId()
+function useMinimumChange(filters: ExperimentFilters, onChange: (next: ExperimentFilters) => void) {
   const [min, setMin] = useState(filters.minChange === null ? '' : String(filters.minChange))
   const debounced = useDebounced(min.trim(), 400)
   // The last value sent to the URL: only a different URL value (chip removed, "Clear all") rewrites the box.
@@ -110,6 +104,17 @@ function ChangeGroup({ filters, onChange }: { filters: ExperimentFilters; onChan
     setMin(filters.minChange === null ? '' : String(filters.minChange))
   }, [filters.minChange])
   const invalid = min.trim() !== '' && (!Number.isFinite(Number(min)) || Number(min) < 0)
+  return { min, setMin, invalid }
+}
+
+/** Measured change: direction, minimum size and which check it applies to. */
+function ChangeGroup({ filters, onChange, minimum }: {
+  filters: ExperimentFilters
+  onChange: (next: ExperimentFilters) => void
+  minimum: ReturnType<typeof useMinimumChange>
+}) {
+  const id = useId()
+  const { min, setMin, invalid } = minimum
 
   const directions: { value: ChangeDirection | null; label: string }[] = [
     { value: null, label: 'Any' },
@@ -167,12 +172,22 @@ function ChangeGroup({ filters, onChange }: { filters: ExperimentFilters; onChan
   )
 }
 
-/**
- * Search (always visible), a "Filters (n)" disclosure with the five filter groups, and the active filters as
- * removable chips with "Clear all" (docs/ux-review.md R-5). Counts next to each value come from the API and
- * say how many experiments that value would match, given the other filters and the tab.
- */
-export function ExperimentListFilters({ filters, onChange, onClear, search, onSearch, facets, total, tab, onShowAll }: {
+function FilterHeader({ title, active, children }: { title: string; active: boolean; children: ReactNode }) {
+  const label = `Filter ${title}`
+  return (
+    <span className="inline-flex items-center gap-1">
+      {title}
+      <InfoPopover title={label} label={active ? `${label} (active)` : label} hover={false} placement="bottom-start" maxWidth={360} triggerClassName={cx(
+        'inline-flex size-6 items-center justify-center rounded-md hover:bg-canvas-inset hover:text-fg',
+        active ? 'bg-info-subtle text-info-fg' : 'text-muted',
+      )} content={children}>
+        <FilterIcon size={14} />
+      </InfoPopover>
+    </span>
+  )
+}
+
+export function useExperimentFilterHeaders({ filters, onChange, onClear, search, onSearch, facets }: {
   filters: ExperimentFilters
   onChange: (next: ExperimentFilters) => void
   /** Clears every filter and the search box. */
@@ -180,77 +195,30 @@ export function ExperimentListFilters({ filters, onChange, onClear, search, onSe
   search: string
   onSearch: (value: string) => void
   facets: ExperimentSearchResult['facets'] | undefined
-  /** Matches with the current filters (for the phone-only "Show n experiments" that closes the panel). */
-  total: number | undefined
-  tab: ExperimentTab
-  onShowAll: () => void
 }) {
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(OPEN_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
-  const toggleOpen = () =>
-    setOpen((value) => {
-      try {
-        localStorage.setItem(OPEN_KEY, value ? '0' : '1')
-      } catch {
-        // storage unavailable (private mode): the panel just won't remember its state
-      }
-      return !value
-    })
+  const searchId = useId()
+  const minimum = useMinimumChange(filters, onChange)
   const chips = filterChips(filters)
-  const active = hasActiveFilters(filters) || search.trim() !== ''
+  const searching = search.trim() !== ''
 
-  return (
-    <section aria-label="Search and filters" className="mb-3 rounded-lg border border-line bg-canvas p-3">
-      <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <label htmlFor="exp-search" className="label">
-            Search title, technique, paper or #id
-          </label>
+  return {
+    title: (
+      <FilterHeader title="Experiment" active={searching || !!filters.q || filters.status.length > 0 || filters.category.length > 0 || filters.change !== null || filters.minChange !== null}>
+        <div className="space-y-3">
           <div className="relative">
+            <label htmlFor={searchId} className="sr-only">
+              Search title, technique, paper or #id
+            </label>
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted" />
             <input
-              id="exp-search"
+              id={searchId}
               type="search"
               className="input pl-8"
-              placeholder="e.g. KV cache or #42"
+              placeholder="Title, technique, paper or #id"
               value={search}
               onChange={(event) => onSearch(event.target.value)}
             />
           </div>
-        </div>
-        <Button
-          className="shrink-0"
-          onClick={toggleOpen}
-          aria-expanded={open}
-          aria-controls="exp-filters"
-          icon={<ChevronDown size={14} className={cx('transition-transform', open && 'rotate-180')} />}
-        >
-          Filters
-          {chips.length > 0 && (
-            <span className="tabular-nums">
-              {' '}
-              ({chips.length}
-              <span className="sr-only"> active</span>)
-            </span>
-          )}
-        </Button>
-      </div>
-
-      <div id="exp-filters" hidden={!open} className="mt-3 border-t border-line-muted pt-3">
-        {tab !== 'all' && (
-          <p className="mb-3 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-            Filtering within <strong className="font-semibold text-fg">{TAB_LABEL[tab]}</strong>.
-            <Button size="sm" variant="invisible" className="-my-1" onClick={onShowAll}>
-              Filter all experiments
-            </Button>
-          </p>
-        )}
-        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
           <OptionGroup
             legend="Status"
             name="status"
@@ -259,51 +227,50 @@ export function ExperimentListFilters({ filters, onChange, onClear, search, onSe
             onToggle={(value) => onChange(toggleValue(filters, 'status', value as ExperimentFilters['status'][number]))}
           />
           <OptionGroup
-            legend="Claim check"
-            hint="Did the paper’s claim hold, against the paper’s setup?"
-            name="verdict"
-            options={optionsFor(VERDICT_ORDER, facets?.verdict, filters.verdict, verdictLabel, true)}
-            selected={filters.verdict}
-            onToggle={(value) => onChange(toggleValue(filters, 'verdict', value as ExperimentFilters['verdict'][number]))}
-          />
-          <OptionGroup
-            legend="Adoption check"
-            hint="Is it worth adopting on your default workload? Only where it ran separately."
-            name="adoption"
-            options={optionsFor(ADOPTION_ORDER, facets?.adoption, filters.adoption, adoptionLabel, true)}
-            selected={filters.adoption}
-            onToggle={(value) => onChange(toggleValue(filters, 'adoption', value as ExperimentFilters['adoption'][number]))}
-          />
-          <OptionGroup
             legend="Technique category"
             name="category"
             options={optionsFor([], facets?.category, filters.category, categoryLabel)}
             selected={filters.category}
             onToggle={(value) => onChange(toggleValue(filters, 'category', value))}
           />
-          <ChangeGroup filters={filters} onChange={onChange} />
+          <ChangeGroup filters={filters} onChange={onChange} minimum={minimum} />
+          {(searching || hasActiveFilters(filters)) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {chips.map((chip) => (
+                <button key={chip.key} type="button" className="tag min-h-6 text-left whitespace-normal text-fg hover:border-fg" onClick={() => onChange(chip.without)} aria-label={`Remove filter: ${chip.label}`}>
+                  {chip.label}
+                  <XIcon size={12} className="shrink-0" />
+                </button>
+              ))}
+              <Button size="sm" variant="invisible" onClick={onClear}>Clear all</Button>
+            </div>
+          )}
         </div>
-        {total !== undefined && (
-          <Button className="mt-4 w-full md:hidden" onClick={toggleOpen}>
-            Show {pluralize(total, 'experiment')}
-          </Button>
-        )}
-      </div>
-
-      {active && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {chips.length > 0 && <span className="text-xs text-muted">Active:</span>}
-          {chips.map((chip) => (
-            <button key={chip.key} type="button" className="tag min-h-6 text-left whitespace-normal text-fg hover:border-fg" onClick={() => onChange(chip.without)} aria-label={`Remove filter: ${chip.label}`}>
-              {chip.label}
-              <XIcon size={12} className="shrink-0" />
-            </button>
-          ))}
-          <Button size="sm" variant="invisible" onClick={onClear}>
-            Clear all
-          </Button>
-        </div>
-      )}
-    </section>
-  )
+      </FilterHeader>
+    ),
+    claim: (
+      <FilterHeader title="Claim" active={filters.verdict.length > 0}>
+        <OptionGroup
+          legend="Claim check"
+          hint="Did the paper’s claim hold, against the paper’s setup?"
+          name="verdict"
+          options={optionsFor(VERDICT_ORDER, facets?.verdict, filters.verdict, verdictLabel, true)}
+          selected={filters.verdict}
+          onToggle={(value) => onChange(toggleValue(filters, 'verdict', value as ExperimentFilters['verdict'][number]))}
+        />
+      </FilterHeader>
+    ),
+    here: (
+      <FilterHeader title="Here" active={filters.adoption.length > 0}>
+        <OptionGroup
+          legend="Adoption check"
+          hint="Is it worth adopting on your default workload? Only where it ran separately."
+          name="adoption"
+          options={optionsFor(ADOPTION_ORDER, facets?.adoption, filters.adoption, adoptionLabel, true)}
+          selected={filters.adoption}
+          onToggle={(value) => onChange(toggleValue(filters, 'adoption', value as ExperimentFilters['adoption'][number]))}
+        />
+      </FilterHeader>
+    ),
+  }
 }

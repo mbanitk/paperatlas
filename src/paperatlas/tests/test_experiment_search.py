@@ -1,5 +1,7 @@
 """Experiment list filters: search, status, claim/adoption check outcomes, category, measured change, facets, pages."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -126,6 +128,33 @@ def test_pages_and_validation(experiments):
     for kwargs in ({"verdicts": ["worth_adopting"]}, {"statuses": ["done"]}, {"change": "up"}, {"min_change_pct": -1}, {"scope": "mine"}):
         with pytest.raises(service.ServiceError):
             service.search_experiments(project_id, **kwargs)
+
+
+def test_search_pages_by_latest_run_start_with_creation_time_fallback(experiments):
+    from sqlalchemy import update
+
+    from paperatlas.db.engine import session_scope
+    from paperatlas.db.schema import Experiment, Run
+
+    project_id = experiments["project_id"]
+    first, second, unrun = (experiments["ids"][name][0] for name in ("N-gram drafting", "KV cache 2-bit", "Lookahead decoding"))
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    latest = start + timedelta(days=3)
+    with session_scope() as session:
+        session.execute(update(Experiment).where(Experiment.project_id == project_id).values(created_at=start))
+        session.get(Experiment, unrun).created_at = start + timedelta(days=2)
+        session.add_all([
+            Run(experiment_id=first, kind="eval", started_at=latest),
+            Run(experiment_id=second, kind="eval", started_at=start + timedelta(days=1)),
+            Run(experiment_id=first, kind="smoke", started_at=start),
+        ])
+
+    page = service.search_experiments(project_id, limit=2)
+    assert page["total"] == 7
+    assert [row["id"] for row in page["items"]] == [first, unrun]
+    assert datetime.fromisoformat(page["items"][0]["last_run_at"]) == latest
+    assert page["items"][1]["last_run_at"] is None
+    assert service.search_experiments(project_id, limit=1, offset=2)["items"][0]["id"] == second
 
 
 def test_search_endpoint(experiments):

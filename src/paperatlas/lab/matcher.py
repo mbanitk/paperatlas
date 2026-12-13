@@ -235,8 +235,7 @@ def match_project(
         hardware = profile.get("hardware") or {}
         metrics = [m["name"] for m in profile.get("metrics") or [] if m.get("name")]
         workload_names = [w["name"] if isinstance(w, dict) else str(w) for w in profile.get("workloads") or []]
-        application = "local_experiments" in profile
-        priors = {} if application else CATEGORY_PRIOR.get(profile.get("repo_kind", ""), CATEGORY_PRIOR["llm-inference-server"])
+        priors = CATEGORY_PRIOR.get(profile.get("repo_kind", ""), CATEGORY_PRIOR["llm-inference-server"])
         cluster_papers = set(
             session.scalars(
                 select(PaperTopic.paper_id)
@@ -245,13 +244,6 @@ def match_project(
             ).all()
         )
         query = select(Claim, Concept.kind).join(Concept, Concept.id == Claim.concept_id)
-        if application:
-            query = query.where(Claim.paper_id.in_(select(PaperTopic.paper_id).join(Topic).where(
-                Topic.slug == f"app-{project.id}-research")))
-        else:
-            app_only = select(PaperTopic.paper_id).join(Topic).where(Topic.status == "project").except_(
-                select(PaperTopic.paper_id).join(Topic).where(Topic.status != "project"))
-            query = query.where(Claim.paper_id.not_in(app_only))
         rows = session.execute(query).all()
         claims = [claim for claim, _ in rows]
         kinds = {claim.id: kind for claim, kind in rows}
@@ -295,7 +287,7 @@ def match_project(
                 "effort_cost": EFFORT_COST.get(claim.effort or "medium", 1.6),
                 "score": round(score, 5),
                 "blockers": blockers,
-                "target_metric": target if not application or target in metrics else None,
+                "target_metric": target,
                 "rationale": None,
                 "prediction": prediction,
             }

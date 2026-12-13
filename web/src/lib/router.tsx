@@ -12,7 +12,7 @@ import * as RR from 'react-router'
 
 export * from 'react-router'
 
-const SCOPED = /^\/(recommendations|experiments|research)(?=[/?#]|$)/
+const SCOPED = /^\/(recommendations|experiments|research|settings)(?=[/?#]|$)/
 
 function parseProjectId(value: string | null | undefined) {
   const id = Number(value)

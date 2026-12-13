@@ -41,8 +41,6 @@ def run_daily(
 
     migrate.upgrade()
     target = get_project(project)
-    if "local_experiments" in target.profile:
-        raise ValueError("Use application-research / application-run for deployed apps; do not start a builder batch")
     project_id = target.id
     before = _counts(project_id)
     say(f"Daily run for {project}: {before['papers']} papers, {before['testable']} testable claims so far")

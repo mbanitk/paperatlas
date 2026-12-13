@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useProjectId } from '../lib/router'
+import { Link, Navigate, useNavigate, useProjectId } from '../lib/router'
 import {
   autoUpdate,
   FloatingFocusManager,
@@ -33,9 +33,9 @@ import {
   ErrorState,
   Field,
   InlineError,
+  Loading,
   PageHeader,
   RelativeTime,
-  Skeleton,
   cx,
   errorMessage,
 } from '../components/ui'
@@ -474,7 +474,6 @@ function ProjectDetail({ project }: { project: Project }) {
       title={
         <span className="flex flex-wrap items-center gap-2">
           <ServerIcon className="text-muted" /> {project.name}
-          <span className="text-xs font-normal text-muted">#{project.id}</span>
         </span>
       }
       actions={
@@ -532,11 +531,14 @@ function ProjectDetail({ project }: { project: Project }) {
 
 // ---- pages ----------------------------------------------------------------------------------
 
-/** Landing page: every research workspace (one per registered project). */
+/** A single project opens directly; keep project management for empty or multi-project installations. */
 export default function Projects() {
   const projects = useProjects()
   const navigate = useNavigate()
   const [registerOpen, setRegisterOpen] = useState(false)
+
+  if (projects.isLoading) return <Loading label="Loading workspace…" />
+  if (projects.data?.length === 1) return <Navigate to={`/p/${projects.data[0].id}/recommendations`} replace />
 
   return (
     <>
@@ -545,9 +547,7 @@ export default function Projects() {
         description="Each project is its own research workspace: recommendations, experiments and research for that code base."
         actions={<Button onClick={() => setRegisterOpen(true)}>Register project…</Button>}
       />
-      {projects.isLoading ? (
-        <Skeleton variant="card" count={2} />
-      ) : projects.isError ? (
+      {projects.isError ? (
         <ErrorState error={projects.error} onRetry={() => projects.refetch()} title="Couldn’t load the projects" />
       ) : !projects.data?.length ? (
         <EmptyState title="No projects yet" icon={<ServerIcon size={28} />} action={<Button onClick={() => setRegisterOpen(true)}>Register project…</Button>}>
@@ -602,7 +602,7 @@ export function ProjectSettings() {
   if (!project) return null
   return (
     <>
-      <PageHeader title="Project settings" description="What PaperAtlas knows about this code base, from its lab.yaml." />
+      <PageHeader title="Settings" description={`Hardware, models and experiment configuration for ${project.name}, from lab.yaml.`} />
       <ProjectDetail project={project} />
     </>
   )

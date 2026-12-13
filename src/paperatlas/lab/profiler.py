@@ -38,19 +38,6 @@ def _git(repo: Path, *args: str) -> Optional[str]:
 def list_techniques(repo: Path, profile: dict[str, Any]) -> list[dict[str, Any]]:
     """Ask the project for its registered techniques; fall back to scanning file names."""
     command = (profile.get("commands") or {}).get("list_flags")
-    if "local_experiments" in profile:
-        import shlex
-
-        from paperatlas.lab.safety import scrubbed_env
-
-        if not command:
-            raise ProfileError("Application profiles require commands.list_flags")
-        result = subprocess.run(shlex.split(command), cwd=repo, env=scrubbed_env(),
-                                capture_output=True, text=True, check=True, timeout=20)
-        flags = json.loads(result.stdout)
-        if not isinstance(flags, list) or not all(isinstance(f, dict) and isinstance(f.get("name"), str) for f in flags):
-            raise ProfileError("commands.list_flags must return a JSON array of named flag records")
-        return flags
     venv_python = repo / ".venv" / "bin" / "python"
     if command and venv_python.exists():
         try:
@@ -76,6 +63,8 @@ def read_profile(repo_path: str | Path) -> dict[str, Any]:
     if not path.exists():
         raise ProfileError(f"{path} not found — the target project must describe itself in {PROFILE_FILE}")
     profile = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if "local_experiments" in profile:
+        raise ProfileError("Standalone application profiles are no longer supported")
     missing = [key for key in REQUIRED_KEYS if key not in profile]
     if missing:
         raise ProfileError(f"{path} is missing keys: {missing}")
@@ -88,10 +77,6 @@ def read_profile(repo_path: str | Path) -> dict[str, Any]:
         "readme_excerpt": readme.read_text(encoding="utf-8")[:3000] if readme.exists() else "",
     }
     profile["techniques"] = list_techniques(repo, profile)
-    if "local_experiments" in profile:
-        from paperatlas.lab.applications import reviewed_trials
-
-        reviewed_trials(profile)
     return profile
 
 

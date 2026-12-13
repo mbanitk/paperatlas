@@ -596,6 +596,8 @@ export interface ExperimentSummary {
   median_delta_pct: number | null
   created_at: string | null
   updated_at: string | null
+  /** Latest run start, returned by the experiment search endpoint. */
+  last_run_at?: string | null
   mode?: ExperimentMode | string | null
   bundle_claim_ids?: number[]
   depends_on_experiment_id?: number | null

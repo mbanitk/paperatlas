@@ -2,40 +2,46 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useProjectId, useSearchParams } from '../lib/router'
 import { useExperimentSearch } from '../api/queries'
 import type { ExperimentSummary } from '../api/types'
-import { Delta, OutcomeBadge, StatusChip } from '../components/Badges'
+import { Delta, OutcomeBadge } from '../components/Badges'
 import { FlaskIcon, RerunIcon, SparkIcon } from '../components/Icons'
 import { DataTable, type Column } from '../components/Table'
-import { InfoPopover } from '../components/Tooltip'
-import { Banner, Button, EmptyState, ErrorState, MathText, PageHeader, Pagination, RelativeTime, Skeleton, TabPanel, Tabs, cx, useDebounced } from '../components/ui'
+import { Tooltip } from '../components/Tooltip'
+import { Banner, Button, EmptyState, ErrorState, MathText, PageHeader, Pagination, RelativeTime, Skeleton, useDebounced } from '../components/ui'
 import {
   EMPTY_FILTERS,
-  TAB_LABEL,
   hasActiveFilters,
   parseFilters,
-  parseTab,
   searchParams,
   writeFilters,
   type ExperimentFilters,
-  type ExperimentTab,
 } from '../lib/experimentFilters'
 import { formatSigned, pluralize } from '../lib/format'
-import { recommendForSummary, summarizeFailure } from '../lib/protocol'
-import { GATE, MODE } from '../lib/semantics'
-import { ExperimentListFilters } from './experiment/ListFilters'
+import { MODE, statusSemantics } from '../lib/semantics'
+import { STAGE_OF_STATUS, isActiveStatus } from '../lib/stages'
+import { useExperimentFilterHeaders } from './experiment/ListFilters'
 
 function TitleCell({ experiment }: { experiment: ExperimentSummary }) {
   const mode = experiment.mode && experiment.mode !== 'single' ? MODE[experiment.mode]?.label : null
+  const status = statusSemantics(experiment.status)
+  const stage = STAGE_OF_STATUS[experiment.status]
   return (
     <span className="block min-w-48">
-      <span className="mr-1.5 text-xs font-normal text-muted tabular-nums">
-        #{experiment.id}
-        {experiment.rerun_of_experiment_id != null && (
-          <span className="ml-1 inline-flex items-center gap-0.5 align-[-1px]">
-            <RerunIcon size={12} aria-hidden="true" />
-            <span className="sr-text">re-run of #{experiment.rerun_of_experiment_id}</span>
-          </span>
-        )}
-      </span>
+      {stage && stage !== 'decide' && isActiveStatus(experiment.status) && (
+        <Tooltip content={`${status.label}. ${status.description}`} focusable={false} className="relative z-[1] mr-2 inline-flex h-6 items-center align-middle">
+          <span
+            aria-hidden="true"
+            data-experiment-status={experiment.status}
+            className="block size-2 shrink-0 rounded-full bg-current text-positive-fg motion-safe:animate-pulse"
+          />
+        </Tooltip>
+      )}
+      <span className="sr-text">{status.label}</span>
+      {experiment.rerun_of_experiment_id != null && (
+        <span className="mr-1.5 inline-flex items-center gap-0.5 align-[-1px] text-muted">
+          <RerunIcon size={12} aria-hidden="true" />
+          <span className="sr-text">re-run of #{experiment.rerun_of_experiment_id}</span>
+        </span>
+      )}
       <MathText>{experiment.title}</MathText>
       <span className="mt-0.5 line-clamp-1 text-xs font-normal text-muted">
         {mode && <>{mode} · </>}
@@ -45,109 +51,67 @@ function TitleCell({ experiment }: { experiment: ExperimentSummary }) {
   )
 }
 
-/** Status chip, plus why it's stuck when it is (failed, waiting for a prerequisite). */
-function StatusCell({ experiment }: { experiment: ExperimentSummary }) {
+function OutcomeCell({ experiment, check }: { experiment: ExperimentSummary; check: 'claim' | 'here' }) {
+  const isClaim = check === 'claim'
+  const verdict = isClaim ? experiment.verdict : experiment.adoption_verdict
+  const delta = isClaim ? experiment.median_delta_pct : experiment.adoption_median_delta_pct
+  if (!verdict) return <span className="text-xs text-muted">{experiment.status === 'failed' ? 'No result' : 'Not measured yet'}</span>
   return (
-    <div className="flex flex-col items-start gap-1 md:items-start">
-      <StatusChip status={experiment.status} short />
-      {experiment.status === 'failed' && experiment.error && <span className="text-xs whitespace-normal text-negative-fg">{summarizeFailure(experiment.error, experiment.stage).title}</span>}
-      {experiment.status === 'blocked' && experiment.depends_on_experiment_id != null && (
-        <span className={cx('text-xs whitespace-normal', experiment.error ? 'font-semibold text-caution-fg' : 'text-muted')}>
-          {experiment.error ? `#${experiment.depends_on_experiment_id} wasn’t merged` : `Waits for #${experiment.depends_on_experiment_id}`}
-        </span>
+    <div className="flex flex-col items-start gap-1">
+      <OutcomeBadge kind={isClaim ? 'verdict' : 'adoption'} value={verdict} short />
+      <Delta value={delta} className="text-xs" />
+      {isClaim && typeof experiment.claimed_gain_pct === 'number' && (
+        <span className="text-xs text-muted">Paper reports {formatSigned(experiment.claimed_gain_pct, { digits: 0 })}</span>
       )}
     </div>
   )
 }
 
-/**
- * Both answers, honestly: the claim check and (when it ran separately) the adoption check on the project's
- * default workload, so a claim gain can't hide a regression here (docs/ux-review.md E-3).
- */
-function OutcomeCell({ experiment }: { experiment: ExperimentSummary }) {
-  if (!experiment.verdict) return <span className="text-xs text-muted">{experiment.status === 'failed' ? 'No result' : 'Not measured yet'}</span>
-  const adoption = experiment.adoption_verdict
-  return (
-    <div className="grid grid-cols-[auto_auto_auto] items-center justify-start gap-x-1.5 gap-y-1">
-      <span className="text-xs text-muted">{adoption ? 'Claim' : 'Claim check'}</span>
-      <OutcomeBadge kind="verdict" value={experiment.verdict} short />
-      <Delta value={experiment.median_delta_pct} className="text-xs" />
-      {adoption && (
-        <>
-          <span className="text-xs text-muted">Here</span>
-          <OutcomeBadge kind="adoption" value={adoption} short />
-          <Delta value={experiment.adoption_median_delta_pct} className="text-xs" />
-        </>
-      )}
-      {typeof experiment.claimed_gain_pct === 'number' && (
-        <span className="col-span-3 text-xs text-muted">Paper reports {formatSigned(experiment.claimed_gain_pct, { digits: 0 })}</span>
-      )}
-    </div>
-  )
-}
-
-/** The next step at a gate, with the recommendation once the API sends the adoption check. */
-function NextStep({ experiment }: { experiment: ExperimentSummary }) {
-  if (experiment.status !== 'awaiting_decision' && experiment.status !== 'awaiting_approval') return null
-  const recommendation = experiment.status === 'awaiting_decision' ? recommendForSummary(experiment) : null
-  return (
-    <span className="relative z-[1] inline-flex flex-col items-end gap-0.5 text-right">
-      <Link to={`/experiments/${experiment.id}#gate`} className="inline-flex min-h-6 items-center text-sm font-semibold whitespace-nowrap">
-        {experiment.status === 'awaiting_decision' ? GATE.merge.label : GATE.approve_spec.label} →
-      </Link>
-      {recommendation && (
-        <span className="text-xs whitespace-nowrap text-muted">
-          Suggested:{' '}
-          <span className={cx('font-semibold', recommendation.action === 'drop' ? 'text-negative-fg' : recommendation.action === 'merge' ? 'text-positive-fg' : 'text-caution-fg')}>
-            {recommendation.label.toLowerCase()}
-          </span>
-        </span>
-      )}
-    </span>
-  )
-}
-
-const OUTCOME_HELP = (
-  <>
-    <strong>Claim</strong>: the A/B test against the paper’s setup. Does the paper’s claim hold?
-    <br />
-    <strong>Here</strong>: the A/B test on your project’s default workload. Is it worth adopting? Shown when it ran separately.
-  </>
-)
-
-const COLUMNS: Column<ExperimentSummary>[] = [
-  { key: 'title', header: 'Experiment', cell: (row) => <TitleCell experiment={row} />, cardSlot: 'title' },
-  { key: 'status', header: 'Status', cell: (row) => <StatusCell experiment={row} />, cardSlot: 'badge', className: 'align-top' },
+const experimentColumns = (headers: ReturnType<typeof useExperimentFilterHeaders>, hasRunTimestamps: boolean): Column<ExperimentSummary>[] => [
+  { key: 'title', header: headers.title, cell: (row) => <TitleCell experiment={row} />, cardSlot: 'title' },
   {
-    key: 'outcome',
-    header: (
-      <span className="inline-flex items-center gap-0.5">
-        Outcome <InfoPopover label="What the outcome shows" content={OUTCOME_HELP} />
-      </span>
-    ),
-    cardLabel: 'Outcome',
-    cell: (row) => <OutcomeCell experiment={row} />,
+    key: 'claim',
+    header: headers.claim,
+    cardLabel: 'Claim',
+    cell: (row) => <OutcomeCell experiment={row} check="claim" />,
     nowrap: true,
     className: 'align-top',
   },
-  { key: 'updated', header: 'Updated', cell: (row) => <RelativeTime iso={row.updated_at} className="text-xs text-muted" />, priority: 2, numeric: true, nowrap: true, cardSlot: 'hidden', className: 'align-top' },
-  { key: 'next', header: 'Next step', srOnlyHeader: true, cell: (row) => <NextStep experiment={row} />, align: 'right', cardSlot: 'footer', className: 'align-top' },
+  {
+    key: 'here',
+    header: headers.here,
+    cardLabel: 'Here',
+    cell: (row) => <OutcomeCell experiment={row} check="here" />,
+    nowrap: true,
+    className: 'align-top',
+  },
+  {
+    key: 'time',
+    header: hasRunTimestamps ? 'Last run' : 'Updated',
+    cell: (row) => <RelativeTime iso={hasRunTimestamps ? row.last_run_at : row.updated_at} className="text-xs text-muted" />,
+    priority: 2,
+    numeric: true,
+    nowrap: true,
+    cardSlot: 'hidden',
+    className: 'align-top',
+  },
 ]
 
 const LIMIT = 50
 
 export default function Experiments() {
   const [params, setParams] = useSearchParams()
-  const tab = parseTab(params)
   const filters = useMemo(() => parseFilters(params), [params])
   const offset = Math.max(0, Math.floor(Number(params.get('offset')) || 0))
   const projectId = useProjectId()
   const created = (params.get('new') ?? '').split(',').filter(Boolean).map(Number)
 
-  const results = useExperimentSearch(searchParams(filters, tab, { project_id: projectId, limit: LIMIT, offset }))
+  const results = useExperimentSearch(searchParams(filters, { project_id: projectId, limit: LIMIT, offset }))
   const data = results.data
   const overall = data?.overall
   const filtered = hasActiveFilters(filters)
+  // An older API may still be serving requests while the new frontend is deployed.
+  const hasRunTimestamps = data?.items[0]?.last_run_at !== undefined || !data?.items.length
 
   const setFilters = useCallback(
     (next: ExperimentFilters) => setParams((prev) => writeFilters(prev, next), { replace: true }),
@@ -178,14 +142,10 @@ export default function Experiments() {
     setSearch('')
     setFilters(EMPTY_FILTERS)
   }
+  const headers = useExperimentFilterHeaders({
+    filters, onChange: setFilters, onClear: clearAll, search, onSearch: setSearch, facets: data?.facets,
+  })
 
-  const setTab = (value: ExperimentTab) =>
-    setParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('tab', value)
-      next.delete('offset')
-      return next
-    })
   const setOffset = (value: number) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev)
@@ -198,22 +158,7 @@ export default function Experiments() {
     if (data && offset > 0 && (offset >= data.total || data.total <= LIMIT)) setOffset(0)
   }, [data, offset])
 
-  const scope = data?.facets.scope
   const waiting = overall?.needs_you ?? 0
-  const emptyMessage = (() => {
-    if (!filtered) {
-      return tab === 'needs_you'
-        ? { title: 'No gates are waiting for you', body: 'Experiments show up here when they need a decision or are running.' }
-        : tab === 'active'
-          ? { title: 'Nothing in progress', body: 'Experiments show up here when they need a decision or are running.' }
-          : { title: 'No experiments yet', body: null }
-    }
-    const elsewhere = tab !== 'all' && scope && scope.all > 0
-    return {
-      title: tab === 'all' ? 'No experiments match these filters' : `No experiments in ${TAB_LABEL[tab]} match these filters`,
-      body: elsewhere ? `${pluralize(scope.all, 'experiment')} in All ${scope.all === 1 ? 'matches' : 'match'} them.` : 'Try removing a filter.',
-    }
-  })()
 
   return (
     <>
@@ -242,86 +187,62 @@ export default function Experiments() {
                 <Link to={`/experiments/${id}`}>#{id}</Link>
               </span>
             ))}
-            . The planner is writing the test plans; they’ll appear under <strong>Needs you</strong> for approval.
+            . The planner is writing the test plans. Open an experiment to approve its plan when it’s ready.
           </Banner>
         </div>
       )}
-      <Tabs<ExperimentTab>
-        id="experiment-tabs"
-        label="Experiment lists"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { value: 'needs_you', label: TAB_LABEL.needs_you, count: scope?.needs_you, attention: true },
-          { value: 'active', label: TAB_LABEL.active, count: scope?.active },
-          { value: 'all', label: TAB_LABEL.all, count: scope?.all },
-        ]}
-      />
-      <TabPanel tabsId="experiment-tabs" value={tab} className="mt-4">
-        <ExperimentListFilters
-          filters={filters}
-          onChange={setFilters}
-          onClear={clearAll}
-          search={search}
-          onSearch={setSearch}
-          facets={data?.facets}
-          total={data?.total}
-          tab={tab}
-          onShowAll={() => setTab('all')}
-        />
-        {/* Always present so screen readers hear the new count, including "0 experiments match". */}
-        <p className={cx('mb-2 text-xs text-muted', !data?.items.length && 'sr-only')} aria-live="polite">
+      <div>
+        {/* The column headers are hidden in card view, so expose the same filters above the cards. */}
+        <div role="group" aria-label="Experiment filters" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted md:hidden">
+          {headers.title}
+          {headers.claim}
+          {headers.here}
+        </div>
+        <p className="sr-only" aria-live="polite">
           {data && (
             <>
               {filtered ? `${pluralize(data.total, 'experiment')} ${data.total === 1 ? 'matches' : 'match'}` : pluralize(data.total, 'experiment')}
-              {tab !== 'all' && ` in ${TAB_LABEL[tab]}`}
               {data.total > data.items.length && ` · showing ${offset + 1}–${offset + data.items.length}`}
               {results.isFetching && results.isPlaceholderData && ' · updating…'}
             </>
           )}
         </p>
-        {results.isLoading ? (
-          <Skeleton variant="row" count={5} />
-        ) : results.isError ? (
-          <ErrorState error={results.error} onRetry={() => results.refetch()} />
-        ) : !data?.items.length ? (
-          <div className="card">
-            <EmptyState
-              icon={<FlaskIcon size={28} />}
-              title={emptyMessage.title}
-              action={
-                filtered ? (
-                  tab !== 'all' && scope && scope.all > 0 ? (
-                    <Button onClick={() => setTab('all')}>Show {scope.all} in All</Button>
-                  ) : (
-                    <Button onClick={clearAll}>Clear all filters</Button>
-                  )
-                ) : undefined
-              }
-              secondaryAction={filtered && tab !== 'all' && scope && scope.all > 0 ? <Button variant="invisible" onClick={clearAll}>Clear all filters</Button> : undefined}
-            >
-              {emptyMessage.body ?? (
-                <>
-                  Pick a claim on the <Link to="/recommendations">Recommendations</Link> page to start one.
-                </>
-              )}
-            </EmptyState>
-          </div>
-        ) : (
-          <>
-            <DataTable
-              label="Experiments"
-              rows={data.items}
-              rowKey={(row) => row.id}
-              rowHref={(row) => `/experiments/${row.id}`}
-              columns={COLUMNS}
-              rowClassName={(row) => (created.includes(row.id) ? 'bg-info-subtle/60' : undefined)}
-              className={cx('md:overflow-hidden md:rounded-lg md:border md:border-line md:bg-canvas', results.isPlaceholderData && 'opacity-70')}
-            />
-            <Pagination total={data.total} limit={LIMIT} offset={offset} onChange={setOffset} />
-          </>
+        <div className="md:overflow-hidden md:rounded-lg md:border md:border-line md:bg-canvas">
+          <DataTable
+            label="Experiments"
+            rows={!results.isError ? data?.items ?? [] : []}
+            rowKey={(row) => row.id}
+            rowHref={(row) => `/experiments/${row.id}`}
+            columns={experimentColumns(headers, hasRunTimestamps)}
+            rowClassName={(row) => (created.includes(row.id) ? 'bg-info-subtle/60' : undefined)}
+            className={results.isPlaceholderData ? '[&_tbody]:opacity-70 [&_ul]:opacity-70' : undefined}
+          />
+          {results.isLoading ? (
+            <Skeleton variant="row" count={5} className="md:px-3" />
+          ) : results.isError ? (
+            <div className="md:p-3">
+              <ErrorState error={results.error} onRetry={() => results.refetch()} />
+            </div>
+          ) : !data?.items.length && (
+            <div className="card md:rounded-none md:border-0">
+              <EmptyState
+                icon={<FlaskIcon size={28} />}
+                title={filtered ? 'No experiments match these filters' : 'No experiments yet'}
+                action={filtered ? <Button onClick={clearAll}>Clear all filters</Button> : undefined}
+              >
+                {filtered ? 'Try removing a filter.' : (
+                  <>
+                    Pick a claim on the <Link to="/recommendations">Recommendations</Link> page to start one.
+                  </>
+                )}
+              </EmptyState>
+            </div>
+          )}
+        </div>
+        {!results.isLoading && !results.isError && !!data?.items.length && (
+          <Pagination total={data.total} limit={LIMIT} offset={offset} onChange={setOffset} />
         )}
-      </TabPanel>
+      </div>
     </>
   )
 }

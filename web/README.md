@@ -8,9 +8,9 @@ Stack: Vite + React + TypeScript + Tailwind CSS v4 + React Router + TanStack Que
 
 | Screen | Route | Backend |
 | --- | --- | --- |
-| Projects (landing page) — one card per research project (inference, artifact cache, software factory, estimator search, …); open a workspace or its settings, register a project | `/` | `lab/projects` (+ `POST`) |
+| Home — opens recommendations directly when one project is registered; project management appears only for empty or multi-project installations | `/` | `lab/projects` (+ `POST` for registration) |
 | Recommendations — Gate 1 (single / bundle / chain when a claim has prerequisites), search and filters, linked concepts on each card, “Predicted here” cost-model chip with filter/sort by likelihood, “Needs assets” pre-screen (what the claim needs that the project lacks; “Include needs assets” shows them, picking one warns first) | `/p/:id/recommendations` | `lab/projects/{id}/recommendations` (`include_needs_assets`), `lab/projects/{id}/assets`, `POST lab/experiments` (`mode`) |
-| Experiments — Needs you / Active / All (↻ marks re-runs); search (title, technique, paper, `#id`) and filters for status, claim check, adoption check, technique category and measured change, combined, counted per value, in the URL, one-click clear | `/p/:id/experiments` | `lab/experiments/search?project_id=&scope=&q=&status=&verdict=&adoption=&category=&change=&min_change=&change_of=&limit=&offset=` |
+| Experiments — one list, newest run start first (creation time for experiments without runs); search (title, technique, paper, `#id`) and filters for status, claim check, adoption check, technique category and measured change | `/p/:id/experiments` | `lab/experiments/search?project_id=&q=&status=&verdict=&adoption=&category=&change=&min_change=&change_of=&limit=&offset=` |
 | Experiment detail — stepper (with tune stage and iteration), Gate 2 form + “How we’ll test the paper’s claim” protocol editor + “Predicted on this engine”, Gate 3 claim vs adoption verdicts (predicted range as a band), diagnosis, mechanism counters, tuning, iterations (kept / reverted), re-run (reuse spec or re-plan; re-run of / re-runs links), plan (bundle members, waits for / unlocks), timeline, log, build, runs | `/p/:id/experiments/:id` | `lab/experiments/{id}` (+ `/spec`, `/spec/decision`, `/decision`, `/cancel`, `/retry`, `/rerun`, `/stream`, `/log`, `/report`) |
 | Research — topics, papers & patents (concept map: reading order, prerequisites, combined results), claim cards (how each concept connects) | `/p/:id/research/*` | `research/topics`, `research/papers` (+ `POST /{id}/concept-map`), `research/claims` — all take `project_id` (claims with `scoped=true`), … |
 | Project settings — profile from `lab.yaml` (incl. `capabilities` and how many claims they hold back), engine roofline (bandwidth gauge, verification cost curve, batched decode, draft vs target; measure with job progress), re-profile, re-match (with job progress) | `/p/:id/settings` | `lab/projects/{id}` (+ `/profile`, `/match`, `/roofline`), `lab/jobs` |
@@ -32,13 +32,20 @@ Checks: `npm run typecheck`, `npm test` (vitest, pure helpers in `src/lib`), `np
 
 ## Main-page density
 
-`/` lists the projects. Each project is its own workspace at `/p/:id/` with three tabs — Recommendations, Experiments
-and Research — all scoped to that project; the header's project selector switches workspaces (or goes back to all
-projects). Old unscoped links (`/recommendations`, `/experiments/:id`, `/research/*`) redirect into the right workspace.
-Service outages still appear globally.
+With only inference-lab registered, `/` opens its recommendations directly. The header omits the redundant project
+name and selector, with Recommendations, Experiments, Research and Settings available on desktop and
+mobile. Project selection and registration are not shown in this single-project flow; they remain available if
+the installation has no projects or several. Old unscoped links (`/recommendations`, `/experiments/:id`,
+`/research/*`, `/settings`) redirect into the right workspace. Service outages still appear globally.
 
 Keep decisions, measured outcomes and blockers visible. Put secondary information behind existing
 disclosures; engine measurements and configuration live in project settings.
+Experiment lists separate Claim and Here results into their own columns, each with its measured change.
+Search and filters open from the Experiment, Claim, and Here column headers (above the cards on mobile).
+Paper-reported gains stay with Claim; approval and merge/drop controls live in experiment details.
+Experiment titles link to details without displaying the experiment ID in the list.
+Experiments show a green light before the title from planning through judging, including while awaiting
+plan approval. The light pulses unless reduced motion is preferred and disappears at the decision stage.
 Recommendation and claim filters collapse at every screen size; active filters stay visible as removable
 chips. Claim facts and match rationale live in Evidence; Explain retains the full explanation and diagrams.
 Topic lists show a summary, recent paper count and reading links; detailed charts stay on the topic page.
